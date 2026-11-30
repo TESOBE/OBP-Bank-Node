@@ -105,7 +105,7 @@ impl ReplyEnvelope {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct MoneyValue {
     pub currency: String,
     pub amount: String,
@@ -170,6 +170,39 @@ pub struct CreditNotification {
     /// The exact canonical instruction bytes that were hashed (the preimage).
     #[serde(default)]
     pub promise_preimage: Option<String>,
+    /// Set when this bank is the hub OBP-API chose for a payment to a bank on another OBP host: the bank to carry it on to, and what the beneficiary receives there. OBP-API adds it; the originating bank did not hash it, so the hub checks it against the instruction before carrying the payment on.
+    #[serde(default)]
+    pub onward: Option<Onward>,
+}
+
+/// The onward leg OBP-API asks a hub to make. The bank's name, its country and the rate are kept for the log and for audit; forwarding does not read them.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct Onward {
+    /// The beneficiary bank's name, from the hub's onward route.
+    #[serde(default)]
+    pub beneficiary_bank_full_name: String,
+    /// The beneficiary bank's routings, from the hub's onward route, for example BIC DEMCZZ22.
+    pub beneficiary_bank_routings: Vec<OnwardBankRouting>,
+    /// The OBP host the beneficiary bank is on.
+    pub obp_host: String,
+    /// The beneficiary bank's country, as ISO 3166 alpha-2.
+    #[serde(default)]
+    pub country: String,
+    /// What the beneficiary receives.
+    pub beneficiary_value: MoneyValue,
+    /// The hub's rate, as a decimal string, when it converts.
+    #[serde(default)]
+    pub rate: Option<String>,
+}
+
+/// One routing of the beneficiary bank, for example BIC DEMCZZ22.
+#[derive(Debug, Deserialize, Clone)]
+pub struct OnwardBankRouting {
+    /// The scheme, for example BIC.
+    pub scheme: String,
+    /// The address, for example DEMCZZ22.
+    pub address: String,
 }
 
 /// `obp_settlement_advice` — sent to BOTH party banks: "these promises are now

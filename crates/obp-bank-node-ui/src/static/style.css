@@ -15,6 +15,7 @@
   --ok: #157f3d;
   --warn: #9a6700;
   --err: #b3261e;
+  --helper: #f3f6fb;
 }
 
 * { box-sizing: border-box; }
@@ -95,6 +96,19 @@ label.pair { grid-column: 1 / -1; }
 .pair-inputs { display: flex; gap: .4rem; }
 .pair-inputs .scheme { flex: 0 0 7rem; }
 .pair-inputs input:not(.scheme) { flex: 1; }
+.pair-inputs input { min-width: 0; }
+
+/* A party to the payment (the originator): its fields on one line, in a box with a fine border. */
+fieldset.party { border: 1px solid var(--line); border-radius: 6px; padding: .45rem .75rem .65rem; margin: 0 0 .75rem; }
+fieldset.party legend { font-size: .8rem; font-weight: 600; color: var(--dim); padding: 0 .3rem; }
+.party-row { display: flex; flex-wrap: wrap; gap: .6rem .9rem; }
+.party-row > label { flex: 1 1 11rem; min-width: 0; }
+.party-row > label.routing { flex: 2 1 18rem; }
+.party-row .pair-inputs .scheme { flex: 0 0 5rem; }
+.party-row > label.short { flex: 0 1 9rem; }
+/* Wide enough for a note of about 40 characters on one line. */
+.party-row > label.medium { flex: 0 1 16rem; }
+.party-row + .party-row { margin-top: .6rem; }
 
 input, select {
   font: inherit;
@@ -254,3 +268,15 @@ footer {
 .net-bank.own.hub { fill: var(--accent); stroke: var(--warn); stroke-width: 4; }
 .rationale-list li { margin: .5rem 0; max-width: 60rem; }
 .rationale-json { background: var(--panel); border: 1px solid var(--line); padding: .75rem 1rem; max-width: 60rem; overflow-x: auto; }
+
+/* Copy buttons on tables: the page refreshes too often to select text with the mouse. */
+button.copy { padding: 0 .3rem; font-size: .8rem; line-height: 1.2; background: transparent; color: var(--dim); border: 1px solid currentColor; }
+button.copy:hover { color: inherit; }
+
+/* A helper control: it fills in other fields and is not sent. A dashed border, a tinted background
+   and a "Helper" tag set it apart from the payment's own fields. */
+.helper { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; padding: .45rem .6rem; margin: .15rem 0 .7rem; border: 1px dashed var(--dim); border-radius: 6px; background: var(--helper); }
+.helper-tag { font-size: .65rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--panel); background: var(--dim); border-radius: 999px; padding: .05rem .45rem; }
+.helper-label { flex-direction: row; font-size: .8rem; }
+.helper select { flex: 1 1 16rem; min-width: 0; }
+.helper .fnote { flex-basis: 100%; }

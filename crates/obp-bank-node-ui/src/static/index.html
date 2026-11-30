@@ -25,74 +25,97 @@
       <div id="latest-settlement"><p class="empty">no settlements yet</p></div>
     </section>
 
+    <section id="select">
+      <details id="select-details" open>
+      <summary><h2><span class="step">0</span> Select</h2></summary>
+      <p class="hint">The Bank Node that sends the payment. The node is the bank's link to Open Corridor, not part of the payment.</p>
+      <div class="grid">
+        <label>Sending node
+          <span class="fnote">configured nodes</span>
+          <select id="send-node"></select>
+          <span class="fnote" id="send-node-account"></span>
+        </label>
+      </div>
+      </details>
+    </section>
+
     <section id="send">
       <details id="send-details">
       <summary><h2><span class="step">1</span> Send</h2></summary>
       <p class="hint">POST an <code>OPEN_CORRIDOR</code> A1.1 request to a node's south-side API.</p>
       <form id="send-form">
-        <div class="grid">
-          <label>Originator name
-            <span class="fnote">free text (Travel Rule)</span>
-            <input name="originator_name" value="Alice Sender" required>
-          </label>
-          <label>Originator address
-            <span class="fnote">free text (Travel Rule)</span>
-            <input name="originator_address" value="1 Sender Street, Nairobi" required>
-          </label>
-          <label class="pair">Originator account routing (scheme · address)
-            <span class="fnote">any scheme — not validated here</span>
-            <span class="pair-inputs">
-              <input name="originator_account_scheme" value="IBAN" class="scheme" required>
-              <input name="originator_account" value="KE93 0000 1234 5678 9012 34" required>
-            </span>
-          </label>
-          <label>Sending node
-            <span class="fnote">configured nodes</span>
-            <select name="node" id="send-node"></select>
-            <span class="fnote" id="send-node-account"></span>
-          </label>
-          <label>Amount
-            <span class="fnote">number &gt; 0</span>
-            <input name="amount" value="500.00" required>
-          </label>
-          <label>Currency
-            <span class="fnote">must equal the node's corridor-account currency</span>
-            <input name="currency" value="KES" required>
-          </label>
-          <label>Description
-            <span class="fnote">free text</span>
-            <input name="description" value="Demo payment">
-          </label>
-          <label>Beneficiary name
-            <span class="fnote">free text</span>
-            <input name="beneficiary_name" value="Beneficiary at rt.bank.b" required>
-          </label>
-          <label>Beneficiary bank
-            <span class="fnote">Open Corridor banks on the OBP host (getBanks)</span>
+        <fieldset class="party">
+          <legend>Originator</legend>
+          <div class="party-row">
+            <label>Name
+              <span class="fnote">free text (Travel Rule)</span>
+              <input name="originator_name" value="Alice Sender" required>
+            </label>
+            <label>Address
+              <span class="fnote">free text (Travel Rule)</span>
+              <input name="originator_address" value="1 Sender Street, Nairobi" required>
+            </label>
+            <label class="routing">Account routing (scheme · address)
+              <span class="fnote">any scheme, not checked here</span>
+              <span class="pair-inputs">
+                <input name="originator_account_scheme" value="IBAN" class="scheme" required>
+                <input name="originator_account" value="KE93 0000 1234 5678 9012 34" required>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="party">
+          <legend>Beneficiary</legend>
+          <div class="helper">
+            <span class="helper-tag">Helper</span>
+            <label class="helper-label" for="send-other-bank">Fill in from a bank</label>
             <select id="send-other-bank"></select>
-          </label>
-          <label class="pair">Beneficiary bank routing (scheme · address)
-            <span class="fnote">set from the bank picked above · editable</span>
-            <span class="pair-inputs">
-              <input name="other_bank_scheme" value="OBP" class="scheme" required>
-              <input name="other_bank" value="rt.bank.b" required>
-            </span>
-          </label>
-          <label class="pair">Beneficiary account routing (scheme · address)
-            <span class="fnote">registered scheme · account checked by beneficiary bank at credit</span>
-            <span class="pair-inputs">
-              <input name="other_account_scheme" value="OBP" class="scheme" required>
-              <input name="other_account" value="settlement-b" required>
-            </span>
-          </label>
-          <label class="pair">Final bank on another OBP host (optional: scheme · address)
-            <span class="fnote">when the beneficiary bank above is a hub, the bank it carries the payment on to, for example BIC DEMCZZ22; the account above is then the final beneficiary's</span>
-            <span class="pair-inputs">
-              <input name="final_bank_scheme" value="BIC" class="scheme">
-              <input name="final_bank" value="" placeholder="leave empty for a direct payment">
-            </span>
-          </label>
-        </div>
+            <span class="fnote">Fills in the name and routings below. It is not part of the payment.</span>
+          </div>
+          <div class="party-row">
+            <label>Name
+              <span class="fnote">free text</span>
+              <input name="beneficiary_name" value="Beneficiary at rt.bank.b" required>
+            </label>
+          </div>
+          <div class="party-row">
+            <label class="routing">Bank routing (scheme · address)
+              <span class="fnote">set from the bank picked; type a BIC to pay a bank on another OBP host through a hub</span>
+              <span class="pair-inputs">
+                <input name="other_bank_scheme" value="OBP" class="scheme" required>
+                <input name="other_bank" value="rt.bank.b" required>
+              </span>
+            </label>
+            <label class="routing">Account routing (scheme · address)
+              <span class="fnote">checked by the beneficiary bank when it is credited</span>
+              <span class="pair-inputs">
+                <input name="other_account_scheme" value="OBP" class="scheme" required>
+                <input name="other_account" value="settlement-b" required>
+              </span>
+            </label>
+            <label class="short">Currency (optional)
+              <span class="fnote">only a hub can convert</span>
+              <input name="beneficiary_currency" value="" placeholder="as sent">
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="party">
+          <legend>Payment</legend>
+          <div class="party-row">
+            <label class="medium">Currency
+              <span class="fnote">the node's corridor account currency</span>
+              <input name="currency" value="KES" required>
+            </label>
+            <label class="short">Amount
+              <span class="fnote">more than 0</span>
+              <input name="amount" value="500.00" required>
+            </label>
+            <label>Description
+              <span class="fnote">free text</span>
+              <input name="description" value="Demo payment">
+            </label>
+          </div>
+        </fieldset>
         <button type="submit">Send payment</button>
         <pre id="send-result" class="result" hidden></pre>
       </form>

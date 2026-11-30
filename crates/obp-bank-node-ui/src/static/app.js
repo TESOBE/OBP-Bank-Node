@@ -352,23 +352,102 @@ async function accountAtBank(bankId) {
   return null;
 }
 
-// Point the Send form's beneficiary bank routing at the picked bank.
-async function applySendBank(bankId) {
-  if (!bankId) return;
+// ---- the Send form's bank picker ------------------------------------------
+
+// The banks a payment from the selected OBP host can go to, as the Send form's picker lists them.
+// Picking one only fills in the routing fields: the picker itself is not sent.
+let SEND_BANK_CHOICES = [];
+
+// The bank routing a choice fills in: the bank's BIC when it has one, so the same routing works on
+// this OBP host and through a hub; else the bank's first routing.
+function preferredRouting(routings) {
+  const bic = routings.find((routing) => ["BIC", "SWIFT_BIC"].includes(String(routing.scheme).toUpperCase()));
+  return bic ? { scheme: "BIC", address: bic.address } : routings[0] || null;
+}
+
+// A routing as one comparable string, such as "BIC DEMCZZ22".
+const routingKey = (routing) => `${routing.scheme} ${routing.address}`.trim().toUpperCase();
+
+// The banks a node can pay from the selected OBP host. First the other Open Corridor members on this
+// OBP host (direct, no hub in between). Then the banks one hop away: the banks that members' onward
+// routes say they can reach on other OBP hosts. A bank reached both ways is listed once, as direct.
+// null when the node could not list the banks.
+async function payableBanks(node) {
+  await fetchStatus(node);
+  // The node's own bank on the selected OBP host. It does not pay itself, and does not pay through itself.
+  const ownBankId = nodeHostEntry(node)?.bank_id;
+  const banks = await fetchBanks(node);
+  if (!banks) return null;
+  const members = banks.filter((bank) => isParticipant(bank) && bank.bank_id !== ownBankId);
+  // The routings already listed, so a bank is listed only once.
+  const listed = new Set();
+  const choices = [];
+  for (const bank of members) {
+    const routings = bank.bank_routings || [];
+    routings.forEach((routing) => listed.add(routingKey(routing)));
+    const routing = preferredRouting(routings) || { scheme: "OBP", address: bank.bank_id };
+    const name = bank.full_name && bank.full_name !== bank.bank_id ? `${bank.full_name} (${bank.bank_id})` : bank.bank_id;
+    choices.push({ kind: "direct", bankId: bank.bank_id, routing, label: `${name} · ${routing.scheme} ${routing.address}` });
+  }
+  for (const hub of members) {
+    for (const route of hub.onward_routes || []) {
+      // A route past its valid_until is no longer stated by the hub.
+      if (route.valid_until && Date.parse(route.valid_until) < Date.now()) continue;
+      const routings = route.bank_routings || [];
+      if (routings.length === 0 || routings.some((routing) => listed.has(routingKey(routing)))) continue;
+      routings.forEach((routing) => listed.add(routingKey(routing)));
+      const routing = preferredRouting(routings);
+      choices.push({
+        kind: "hop", bankId: null, routing,
+        label: `${route.full_name || routing.address} · ${routing.scheme} ${routing.address} · via ${hub.bank_id} to ${route.obp_host}`,
+      });
+    }
+  }
+  return choices;
+}
+
+// Fill the Send form's beneficiary from a picked bank: its routing, and the default name.
+// For a bank on this OBP host, the account is the corridor account of a configured node that serves the
+// bank (the localhost demo runs several nodes); otherwise the account stays as typed.
+async function applySendChoice(choice) {
+  if (!choice) return;
   const send = $("#send-form").elements;
-  send.namedItem("other_bank_scheme").value = "OBP";
-  send.namedItem("other_bank").value = bankId;
-  send.namedItem("beneficiary_name").value = `Beneficiary at ${bankId}`;
-  const accountId = await accountAtBank(bankId);
+  send.namedItem("other_bank_scheme").value = choice.routing.scheme;
+  send.namedItem("other_bank").value = choice.routing.address;
+  send.namedItem("beneficiary_name").value = `Beneficiary at ${choice.routing.address}`;
+  const accountId = choice.bankId ? await accountAtBank(choice.bankId) : null;
   if (accountId) send.namedItem("other_account").value = accountId;
 }
 
+// Fill the Send form's bank picker, grouped by the number of hops. The routing already in the form is
+// kept when a choice matches it; otherwise the first choice is applied.
 async function fillSendBanks() {
   const select = $("#send-other-bank");
   if (!select) return;
-  const current = $("#send-form").elements.namedItem("other_bank").value.trim();
-  const picked = await fillBankSelect(select, $("#send-node").value, current);
-  if (picked && picked !== current) await applySendBank(picked);
+  const send = $("#send-form").elements;
+  const current = routingKey({ scheme: send.namedItem("other_bank_scheme").value, address: send.namedItem("other_bank").value });
+  const choices = await payableBanks($("#send-node").value);
+  SEND_BANK_CHOICES = choices || [];
+  if (!choices || choices.length === 0) {
+    const why = choices ? "no Open Corridor banks to pay from this OBP host" : "the node could not list the banks";
+    select.innerHTML = `<option value="">${why}</option>`;
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  const group = (kind, title) => {
+    const options = choices.map((choice, index) => [choice, index]).filter(([choice]) => choice.kind === kind)
+      .map(([choice, index]) => `<option value="${index}">${esc(choice.label)}</option>`).join("");
+    return options ? `<optgroup label="${title}">${options}</optgroup>` : "";
+  };
+  select.innerHTML = group("direct", "Direct: on this OBP host") + group("hop", "One hop: through a hub");
+  const matching = choices.findIndex((choice) => routingKey(choice.routing) === current);
+  if (matching >= 0) {
+    select.value = String(matching);
+  } else {
+    select.value = "0";
+    await applySendChoice(choices[0]);
+  }
 }
 
 async function fillSettleBanks() {
@@ -419,6 +498,7 @@ function renderTrTables() {
     const shown = rows.slice(0, rowLimit(el));
     const body = shown.map((tr) => `
       <tr>
+        <td>${copyButton("row")}</td>
         <td class="id-full">${esc(tr.transaction_request_id)}</td>
         <td>${chip(tr.status)}</td>
         <td class="num">${esc(tr.value ? `${tr.value.amount} ${tr.value.currency}` : "")}</td>
@@ -428,15 +508,62 @@ function renderTrTables() {
         <td>${esc(tr.settled_at ? tr.settled_at.slice(0, 19) : "")}</td>
         <td class="details">${esc(trDetails(tr))}</td>
       </tr>`).join("");
-    return `<h3>${nodeTitle(n.name)}</h3>
+    return `<h3>${nodeTitle(n.name)} ${copyButton("table")}</h3>
       <table>
-        <thead><tr><th>transaction request id</th><th>status</th><th>value</th><th>to bank</th>
+        <thead><tr><th></th><th>transaction request id</th><th>status</th><th>value</th><th>to bank</th>
           <th>promise tx</th><th>settlement</th><th>settled at</th><th>details</th></tr></thead>
         <tbody>${body}</tbody>
       </table>
       ${moreLink(rows.length, shown.length, "/promises", "promises")}`;
   }).join("");
   el.innerHTML = html;
+}
+
+// ---- copy buttons ----------------------------------------------------------
+
+// The page refreshes every few seconds, which makes selecting text with the mouse hard.
+// A copy button copies a table row, or a whole table under its heading, as tab-separated text.
+function copyButton(what) {
+  const title = what === "table" ? "Copy this table" : "Copy this row";
+  return `<button type="button" class="copy" data-copy="${what}" title="${title}" aria-label="${title}">⧉</button>`;
+}
+
+// A table row's cells as tab-separated text, leaving out the copy button's own cell.
+function rowText(row) {
+  return [...row.cells]
+    .filter((cell) => !cell.querySelector(".copy"))
+    .map((cell) => cell.textContent.replace(/\s+/g, " ").trim())
+    .join("\t");
+}
+
+// The text a copy button copies: its row, or the table after its heading (heading and header row first).
+function copyText(button) {
+  if (button.dataset.copy === "row") return rowText(button.closest("tr"));
+  const heading = button.closest("h3");
+  let table = heading?.nextElementSibling;
+  while (table && table.tagName !== "TABLE") table = table.nextElementSibling;
+  if (!table) return "";
+  // The header row's first cell is the empty one above the row buttons.
+  const header = [...table.rows[0].cells].slice(1).map((cell) => cell.textContent.trim()).join("\t");
+  const rows = [...table.tBodies[0].rows].map(rowText);
+  return [heading.textContent.replace("⧉", "").trim(), header, ...rows].join("\n");
+}
+
+async function copyFrom(button) {
+  const text = copyText(button);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Without the clipboard API (a page served over plain http from another machine), copy through a hidden text area.
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  button.textContent = "✓";
+  setTimeout(() => { button.textContent = "⧉"; }, 1200);
 }
 
 // ---- step 3: position (this bank's outbound exposure) --------------------
@@ -730,9 +857,9 @@ function sendPayload(form) {
       },
     },
     charge_policy: "SHARED",
-    // Through a hub: the final bank, on another OBP host. Left out for a direct payment.
-    ...(String(f.get("final_bank") || "").trim()
-      ? { final_bank_routing: { scheme: String(f.get("final_bank_scheme") || "BIC").trim(), address: String(f.get("final_bank")).trim() } }
+    // Another currency for the beneficiary to receive. Left out when they receive the currency sent.
+    ...(String(f.get("beneficiary_currency") || "").trim()
+      ? { beneficiary_currency: String(f.get("beneficiary_currency")).trim().toUpperCase() }
       : {}),
   };
 }
@@ -746,7 +873,8 @@ function showResult(el, r) {
 async function onSend(e) {
   e.preventDefault();
   const form = e.target;
-  const node = form.elements.node.value;
+  // The sending node is picked in section 0, outside the Send form.
+  const node = $("#send-node").value;
   // Sent by the node's bank on the selected OBP host.
   const url = nodeBankUrl(node, "transaction-requests");
   if (!url) return showResult($("#send-result"), { ok: false, status: 0, body: { message: `${node} is not on OBP host ${CURRENT_HOST}` } });
@@ -795,9 +923,17 @@ function histInputs(form) {
   return [...form.querySelectorAll("input[name]")].filter((i) => !i.type || i.type === "text");
 }
 
+// Values a field always suggests, after its history: the bank routing schemes a payment can name.
+const FIELD_SUGGESTIONS = {
+  other_bank_scheme: ["OBP", "BIC"],
+};
+
 function fillHistDatalist(name) {
   const dl = document.getElementById(`hist-${name}`);
-  if (dl) dl.innerHTML = histGet(name).map((v) => `<option value="${esc(v)}"></option>`).join("");
+  if (!dl) return;
+  const history = histGet(name);
+  const values = [...history, ...(FIELD_SUGGESTIONS[name] || []).filter((v) => !history.includes(v))];
+  dl.innerHTML = values.map((v) => `<option value="${esc(v)}"></option>`).join("");
 }
 
 function initFieldHistory(form) {
@@ -1094,13 +1230,21 @@ async function boot() {
     fillSendBanks();
     renderSendNodeAccount();
   });
-  $("#send-other-bank")?.addEventListener("change", (e) => applySendBank(e.target.value));
+  $("#send-other-bank")?.addEventListener("change", (e) => applySendChoice(SEND_BANK_CHOICES[Number(e.target.value)]));
+  // OBP-API names the Counterparty it makes for a beneficiary after the beneficiary name, and a name
+  // may be used only once per account. So a typed bank routing, such as a BIC, renames the default name too.
+  $("#send-form")?.elements.namedItem("other_bank")?.addEventListener("input", (e) => {
+    const name = $("#send-form").elements.namedItem("beneficiary_name");
+    if (name.value.startsWith("Beneficiary at ")) name.value = `Beneficiary at ${e.target.value.trim()}`;
+  });
   $("#send-form")?.elements.namedItem("currency")
     ?.addEventListener("input", renderSendNodeAccount);
   $("#settle-node")?.addEventListener("change", fillSettleBanks);
   await fillSendBanks();
   await fillSettleBanks();
   document.addEventListener("click", (e) => {
+    const copy = e.target.closest(".copy");
+    if (copy) copyFrom(copy);
     const btn = e.target.closest(".corridor-btn");
     if (btn) showCorridor(btn.dataset.node, btn.dataset.key);
     const tab = e.target.closest(".host-tab");

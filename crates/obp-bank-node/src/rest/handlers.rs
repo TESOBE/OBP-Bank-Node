@@ -158,22 +158,24 @@ fn validate(req: &InitiateRequest) -> Result<(), (StatusCode, &'static str, Stri
         ));
     }
 
-    // A payment carried on by a hub names the final bank completely.
-    if let Some(final_bank_routing) = &req.final_bank_routing {
-        // Both the scheme and the address are needed to find the bank.
-        if final_bank_routing.scheme.trim().is_empty() || final_bank_routing.address.trim().is_empty() {
+    // A currency for the beneficiary to receive is a three-letter ISO 4217 code.
+    if let Some(beneficiary_currency) = &req.beneficiary_currency {
+        // Three ASCII letters, for example NGN.
+        let well_formed = beneficiary_currency.trim().len() == 3 && beneficiary_currency.trim().chars().all(|c| c.is_ascii_alphabetic());
+        // Anything else is refused before it is stored.
+        if !well_formed {
             return Err((
                 BAD_REQUEST,
                 "OBP-10001",
-                "final_bank_routing.scheme and final_bank_routing.address are required when final_bank_routing is given".into(),
+                "beneficiary_currency must be a three-letter currency code, for example NGN".into(),
             ));
         }
-        // A return goes back the way it came, never on through a hub.
+        // A return goes back in the currency it came in.
         if req.return_of.is_some() {
             return Err((
                 BAD_REQUEST,
                 "OBP-10001",
-                "a return (return_of) cannot have a final_bank_routing".into(),
+                "a return (return_of) cannot have a beneficiary_currency".into(),
             ));
         }
     }

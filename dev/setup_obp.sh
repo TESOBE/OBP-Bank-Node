@@ -13,6 +13,8 @@
 #     and access to it for the node's Consumer (Consumer Account Access)
 #   - each node's Consumer marked as a Platform App, with its Scopes at its own bank:
 #     CanAttachOpenCorridorPromise and CanSettleOpenCorridor
+#   - each bank's Open Corridor routing policy, approving the hubs on the OBP host (banks whose
+#     node is on two or more OBP hosts)
 #   - FX rates and the per-bank AMQP broker registrations
 # and writes the admin's DirectLogin token to env.sh (run_roundtrip.sh settles with it).
 #
@@ -27,6 +29,10 @@
 #   RT_HUB_BANKS  banks with no node yet, as space-separated rows of bank_id|BIC. Each gets its BIC
 #                 and FX rates, but no participant mark: with no node, a payment to it could not be
 #                 delivered. A hub bank gets its node once a node can be on several OBP hosts.
+#   RT_LISTED_BANKS  banks with no node that are still marked as Open Corridor members, as space-separated
+#                 rows of bank_id|BIC. They give the Bank Node UI's bank picker more than one bank to show.
+#                 With no node, a payment to one is promised but never credited, so they are for the list
+#                 only. Unset on the default OBP host, the list is rt.bank.d4|DEMDZZ22. Set it to "" for none.
 #   RT_ENV_SH     where to write the admin's token, instead of dev/env.sh
 set -uo pipefail
 
@@ -49,6 +55,10 @@ DEFAULT_NODES=(
 if [ -n "${RT_NODES:-}" ]; then read -r -a NODES <<<"$RT_NODES"; else NODES=("${DEFAULT_NODES[@]}"); fi
 # The banks with no node yet: bank_id|BIC.
 if [ -n "${RT_HUB_BANKS:-}" ]; then read -r -a HUB_BANKS <<<"$RT_HUB_BANKS"; else HUB_BANKS=(); fi
+# The member banks with no node, for the bank picker's list only: bank_id|BIC.
+if [ -n "${RT_LISTED_BANKS+set}" ]; then read -r -a LISTED_BANKS <<<"$RT_LISTED_BANKS"
+elif [ -z "${RT_NODES:-}" ]; then LISTED_BANKS=("rt.bank.d4|DEMDZZ22")
+else LISTED_BANKS=(); fi
 
 OBP="${RT_OBP_URL:-http://localhost:8080}"
 CK="${RT_CONSUMER_KEY:-}"   # consumer 'obp-bank-node-roundtrip', for the admin's DirectLogin
@@ -126,10 +136,11 @@ grant "$SA_ID" ""        CanCreatePlatformApp
 grant "$SA_ID" ""        CanCreateCustomView
 
 echo "== creating banks"
-# bank_id|BIC|has a node, for the banks with a node and then the hub banks.
+# bank_id|BIC|kind, for the banks with a node, then the hub banks, then the listed banks.
 BANK_ROWS=()
 for row in "${NODES[@]}"; do IFS='|' read -r _ B BIC _ _ _ _ <<<"$row"; BANK_ROWS+=("$B|$BIC|node"); done
 for row in "${HUB_BANKS[@]}"; do IFS='|' read -r B BIC <<<"$row"; BANK_ROWS+=("$B|$BIC|hub"); done
+for row in "${LISTED_BANKS[@]}"; do IFS='|' read -r B BIC <<<"$row"; BANK_ROWS+=("$B|$BIC|listed"); done
 for bank_row in "${BANK_ROWS[@]}"; do
   IFS='|' read -r B BIC KIND <<<"$bank_row"
   BANK_JSON="{\"id\":\"$B\",\"bank_code\":\"$B\",\"full_name\":\"Round-trip $B\",\"logo\":\"\",\"website\":\"\",\"bank_routings\":[{\"scheme\":\"BIC\",\"address\":\"$BIC\"}]}"
@@ -142,6 +153,7 @@ for bank_row in "${BANK_ROWS[@]}"; do
   # Bank Node UI's bank pickers show only those carrying this attribute. Create Bank Attribute adds a
   # new attribute on every call, so it is only called when the bank does not carry it yet.
   # A hub bank with no node yet is not marked: a payment to it could not be delivered.
+  # A listed bank is marked although it has no node, so the bank picker has more than one bank to show.
   grant "$SA_ID" "$B" CanCreateBankAttribute
   if [ "$KIND" = "hub" ]; then
     echo "  bank $B is a hub bank with no node yet: not marked as a participant"
@@ -233,6 +245,29 @@ for row in "${NODES[@]}"; do
   # A node whose config lists two or more OBP hosts is a hub.
   HUB=""; [ "$(grep -cE '^ *(- )?obp_api:' "$SETUP_DIR/node-$S.yaml")" -gt 1 ] && HUB=hub
   platform_app "$CONSUMER" "$B" "OBP Bank Node ${S^^} ($B)" $HUB
+done
+
+echo "== routing policies: each bank approves the hubs on this OBP host"
+# A hub is a bank whose node's config lists two or more OBP hosts. A bank pays a bank on another
+# OBP host through a hub that OBP-API chooses, and only through a hub its routing policy approves.
+HUB_IDS=()
+for row in "${NODES[@]}"; do
+  IFS='|' read -r S B _ _ _ _ _ <<<"$row"
+  [ "$(grep -cE '^ *(- )?obp_api:' "$SETUP_DIR/node-$S.yaml")" -gt 1 ] && HUB_IDS+=("$B")
+done
+# The hubs, as the policy names them: by OBP bank_id.
+APPROVED=$(for H in "${HUB_IDS[@]}"; do printf '{"scheme":"OBP","address":"%s"},' "$H"; done)
+APPROVED="[${APPROVED%,}]"
+for row in "${NODES[@]}"; do
+  IFS='|' read -r _ B _ _ _ _ _ <<<"$row"
+  # A hub does not pay through itself, so it gets no policy here.
+  if printf '%s\n' "${HUB_IDS[@]}" | grep -qx "$B"; then echo "  bank $B is a hub: no routing policy"; continue; fi
+  # No hub on this OBP host: nothing to approve.
+  [ "${#HUB_IDS[@]}" -gt 0 ] || { echo "  bank $B: no hub on this OBP host, no routing policy"; continue; }
+  grant "$SA_ID" "$B" CanUpdateOpenCorridorRoutingPolicy
+  api PUT "/obp/v7.0.0/banks/$B/open-corridor/routing-policy" \
+    "{\"approved_hubs\":$APPROVED,\"excluded_countries\":[],\"excluded_obp_hosts\":[]}" \
+    | grep -q '"approved_hubs"' && echo "  routing policy $B ok (hubs: ${HUB_IDS[*]})" || echo "  routing policy $B — check"
 done
 
 echo "== creating EUR<->KES FX rates (challenge threshold conversion needs them)"

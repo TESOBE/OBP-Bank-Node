@@ -1,6 +1,6 @@
 # Paying across OBP hosts — design sketch
 
-Status: a design for discussion, revised on 2026-11-23 (onward routes, and Bank C's acceptance on the chain as the proof that makes leg 1 final). Section 4 is built: a Bank Node can be on several OBP hosts (the `hosts:` config, a client, consumer and watchers per OBP host, rows tagged with their OBP host, and the `/obp-bank-node/v5.1.0/hosts/HOST/banks/BANK_ID/...` URLs). A first version of forwarding is built too, without the conditional promise and with the sending bank naming the hub: see section 9. Onward routes are built (section 5): OBP-API stores and shows them, and a node on two or more OBP hosts confirms its routes on each. Routing by OBP-API (section 6) and the conditional promise (section 8) are not built yet. It extends the "Multi-host posture" section of `ARCHITECTURE.md`, which commits the identifiers and records that make this possible but deliberately builds no federation machinery.
+Status: a design for discussion, revised on 2026-11-23 (onward routes, and Bank C's acceptance on the chain as the proof that makes leg 1 final). Section 4 is built: a Bank Node can be on several OBP hosts (the `hosts:` config, a client, consumer and watchers per OBP host, rows tagged with their OBP host, and the `/obp-bank-node/v5.1.0/hosts/HOST/banks/BANK_ID/...` URLs). A first version of forwarding is built too, without the conditional promise: see section 9. Onward routes are built (section 5): OBP-API stores and shows them, and a node on two or more OBP hosts confirms its routes on each. Routing by OBP-API (section 6) is built, without hub scores or bank confirms mode: the sending bank's routing policy orders the hubs it approves, and the hub's node carries the payment on from the `onward` block of its credit notification (section 9). The conditional promise (section 8) is not built yet. It extends the "Multi-host posture" section of `ARCHITECTURE.md`, which commits the identifiers and records that make this possible but deliberately builds no federation machinery.
 
 The reasoning behind the design, in plain terms, is on the Bank Node UI's `/rationale` page.
 
@@ -185,21 +185,21 @@ A payment from Bank A (OBP host A) to a customer of Bank C (OBP host B) through 
 
 ## 9. What is built: forwarding without the conditional promise
 
-This first version came before the design above, and will be replaced by it. The sending bank names the hub itself, because OBP-API does not route by onward routes yet.
+This first version routes as section 6 describes, but without the conditional promise of section 8.
 
-1. **Leg 1.** P's node sends an ordinary promise to the hub H on OBP host A. `to` names H (for example by BIC), with the final beneficiary's account and name. An optional field, `final_bank_routing`, names the final bank on the other OBP host, for example `{"scheme": "BIC", "address": "DEMCZZ22"}`. The field is part of the instruction P's node hashes, so it reaches H in the promise preimage on the credit notification, and OBP-API needs no change. OBP-API ignores the extra field, and it does not check the beneficiary account (the beneficiary's bank does that).
-2. **H forwards.** When H's node gets a verified credit notification whose instruction has `final_bank_routing`, it does not credit a customer. It looks the final bank up on its other OBP hosts (getBanks v6.0.0: an Open Corridor participant with that routing), and puts leg 2 into its outbox on that OBP host. Leg 2 is paid from H's corridor account for the currency there, to the final bank, with the same value, beneficiary, originator (the Travel Rule details) and charge policy. It names leg 1 in `previous_leg`: the OBP host, the transaction_request_id and the promise commitment. The dispatcher then makes leg 2 like any payment. A redelivered credit finds the leg 2 already made (one per leg 1, by idempotency key).
-3. **Records.** H's evidence row for leg 1 has the CBS delivery status `FORWARDED`, and names leg 2 and its OBP host (`forwarded_as_transaction_request_id`, `forwarded_on_obp_host`). The Bank Node UI shows "carried on as … on …" on the credits page, and the Send form has an optional "final bank" field.
-4. **No route.** If no other OBP host of H's has the final bank, or H has no corridor account there for the currency, leg 1 is returned to the originator, as for a credit the CBS refuses (status `NOT_FORWARDED`). If an OBP host cannot be asked (its OBP-API fails), the credit is refused as transient, and OBP-API delivers it again later.
+1. **Leg 1.** P's node sends an ordinary promise on OBP host A. `to` names the beneficiary's own bank C, for example by BIC DEMCZZ22, with the beneficiary's account and name. C is not a member of OBP host A, so OBP-API chooses a hub H within P's routing policy and makes the payment to H. It answers with `open_corridor_route`, and adds an `onward` block to H's credit notification: C's routings, its OBP host and country, and what the beneficiary receives. P may name a `beneficiary_currency`, but no node converts yet (see below).
+2. **H checks the onward leg.** `onward` is added by OBP-API, and P did not hash it. So H's node checks it against the instruction P hashed, which arrives as the promise preimage. C must be one of the onward route's routings, and the beneficiary must receive the currency P asked for. Since H does not convert yet, that must be the currency sent, for the amount sent. A credit with `onward` but without verified evidence is neither carried on nor credited. It is parked for an operator.
+3. **H forwards.** H's node does not credit a customer. It looks C up on the OBP host `onward` names (getBanks v6.0.0: an Open Corridor participant with that routing), and puts leg 2 into its outbox on that OBP host. Leg 2 is paid from H's corridor account for the currency there, to the beneficiary exactly as P named them, for the value in `onward`, with the same originator (the Travel Rule details) and charge policy. It names leg 1 in `previous_leg`: the OBP host, the transaction_request_id and the promise commitment. The dispatcher then makes leg 2 like any payment. A redelivered credit finds the leg 2 already made (one per leg 1, by idempotency key).
+4. **Records.** H's evidence row for leg 1 has the CBS delivery status `FORWARDED`, and names leg 2 and its OBP host (`forwarded_as_transaction_request_id`, `forwarded_on_obp_host`). The Bank Node UI shows "carried on as … on …" on the credits page, and the Send form has an optional "beneficiary currency" field.
+5. **No route.** Leg 1 is returned to the originator, as for a credit the CBS refuses (status `NOT_FORWARDED`), in these cases: the onward leg does not match P's instruction, H is not on the OBP host it names, C is not a participant there, or H has no corridor account there for the currency. If that OBP host cannot be asked (its OBP-API fails), the credit is refused as transient, and OBP-API delivers it again later.
 
 How it differs from the design:
 
-- **`to` names the hub, and the sending bank chooses the route.** In the design, `to` names the beneficiary bank and OBP-API chooses (section 6). `final_bank_routing` goes when that is built.
 - **No conditional promise.** Leg 1 is accepted as soon as H receives it, before leg 2 is accepted, so Bank A carries H's risk. If C refuses leg 2, C returns it to H, and H's CBS is credited; the return does not travel on back to P.
-- **No hub fees or currency conversion.** Leg 2 has the same value and currency as leg 1.
-- **No hub policy.** H carries any payment that names a final bank it can reach. Limits per sending bank, per currency and per day are not applied.
+- **No hub fees or currency conversion.** The node publishes no rates in its onward routes, so OBP-API never chooses it for a payment that converts. A converting onward leg is returned. Leg 2 has the same value and currency as leg 1.
+- **No hub policy.** H carries any payment OBP-API routes through it to a bank it can reach. Limits per sending bank, per currency and per day are not applied.
 
-In the local demo, Bank B (rt.bank.b4) is on both OBP hosts and is the hub: A pays B directly on OBP host A, and pays C on OBP host B through B.
+In the local demo, Bank B (rt.bank.b4) is on both OBP hosts and is the hub: A pays B directly on OBP host A, and pays C (on OBP host B) by naming C's BIC, once A's routing policy approves B.
 
 ## 10. Visibility
 
@@ -224,14 +224,15 @@ Bank Node:
 - on a conditional leg 1: screening, then leg 2 with a shorter deadline, a reference to leg 1 and Bank C's acceptance key, or rejecting leg 1 with the reason;
 - on the beneficiary side: posting the acceptance of a leg on the chain, signed by its acceptance key;
 - on the sending side: treating leg 1 as pending until it is final, and letting it lapse at its deadline;
-- removing `final_bank_routing` and the forwarding of section 9, with no compatibility kept.
+- forwarding on the `onward` block of the hub's credit notification, after checking it against the hashed instruction (built, section 9). `final_bank_routing` is gone, with no compatibility kept. The sending side may name a `beneficiary_currency`, which the node passes on to OBP-API;
+- publishing rates in onward routes, and converting on leg 2.
 
 OBP-API:
 
 - onward routes and their rates (built): storage keyed by bank_id, `PUT` and `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/onward-routes` (the write needs the Scope `CanUpdateOnwardRoutes` at the bank), `onward_routes` in v6.0.0 Get Banks and Get Bank, the two validity settings, and filtering out expired routes and rates;
-- routing an Open Corridor payment whose beneficiary bank is not a member: the onward-route lookup, the sending bank's policy, the conflict check, working out both amounts from the hub's rate, and recording the beneficiary bank and the next bank separately;
+- routing an Open Corridor payment whose beneficiary bank is not a member (built): the onward-route lookup, the sending bank's policy (`GET`/`PUT /obp/v7.0.0/banks/BANK_ID/open-corridor/routing-policy`, with the Roles `CanGetOpenCorridorRoutingPolicy` and `CanUpdateOpenCorridorRoutingPolicy` at the bank), the conflict check (approved hubs' routes that place the bank on different OBP hosts or in different countries; other members' routes are ignored), working out the amount received from the hub's rate (`beneficiary_currency`, rounded down), and recording the beneficiary bank and the next bank separately (`open_corridor_route` in the response, and `onward` on the hub's credit notification). Until hub scores exist, the order of the policy's approved hubs decides;
 - the conditional promise: the condition and deadline on leg 1, checking for leg 2's acceptance on the chain, holding leg 1 out of netting until final, and cancelling it on refusal or at its deadline;
-- hub scores and the operator controls above;
+- hub scores, bank confirms mode and the operator controls above;
 - nothing for telling local corridor banks apart: that is already done. Each Open Corridor bank carries the bank attribute `OPEN_CORRIDOR_PARTICIPANT` = `true`, which v6.0.0 getBanks returns (v5.1.0's does not), and the setup page sets it.
 
 ## 13. Assumptions and open questions

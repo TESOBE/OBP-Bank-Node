@@ -9,7 +9,7 @@
 # calls OBP-API as itself with OAuth2 client credentials from that OBP host's OBP-OIDC. Its login
 # on host A comes from dev/local.env (NODE_B_CLIENT_ID / _SECRET, written by dev/create_consumers.sh),
 # on host B from dev/local-b.env (NODE_B_HOST_B_CLIENT_ID / _SECRET, written by
-# commands/_helpers/obp_b_add_bank_b.sh).
+# commands/_helpers/obp_api_b_add_bank_b.sh).
 # Prereqs: OBP-API on :8080 with OBP-OIDC on :9000, RabbitMQ with the /bank.rt.bank.b4 and
 # /host-b.bank.rt.bank.b4 vhosts, cardano-node + Ogmios on :1337, and dev/setup_obp.sh run once
 # (Scopes, the node's view and its access). OBP host B may start later: the node keeps retrying it.
@@ -24,7 +24,7 @@ REPO="$(cd "$DIR/.." && pwd)"
 [ -n "${NODE_B_CLIENT_ID:-}" ] && [ -n "${NODE_B_CLIENT_SECRET:-}" ] \
   || { echo "FATAL: no NODE_B_CLIENT_ID / NODE_B_CLIENT_SECRET in dev/local.env: run dev/create_consumers.sh" >&2; exit 1; }
 [ -n "${NODE_B_HOST_B_CLIENT_ID:-}" ] && [ -n "${NODE_B_HOST_B_CLIENT_SECRET:-}" ] \
-  || { echo "FATAL: no NODE_B_HOST_B_CLIENT_ID / NODE_B_HOST_B_CLIENT_SECRET in dev/local-b.env: run commands/_helpers/obp_b_add_bank_b.sh (with OBP host B running)" >&2; exit 1; }
+  || { echo "FATAL: no NODE_B_HOST_B_CLIENT_ID / NODE_B_HOST_B_CLIENT_SECRET in dev/local-b.env: run commands/_helpers/obp_api_b_add_bank_b.sh (with OBP host B running)" >&2; exit 1; }
 cd "$REPO"
 # dev/node-b.yaml names these variables (client_id_env, client_secret_env); the node reads its two logins from them.
 export NODE_B_CLIENT_ID NODE_B_CLIENT_SECRET NODE_B_HOST_B_CLIENT_ID NODE_B_HOST_B_CLIENT_SECRET

@@ -30,19 +30,12 @@ pub struct InitiateRequest {
     /// Omitted from the wire when absent so ordinary payloads are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_of: Option<String>,
-    /// Set when `to` names a hub: a bank on this OBP host that is also on another OBP host, and carries the payment on to the beneficiary's own bank there. This is that final bank's routing, for example BIC DEMCZZ22. `to`'s account routing and name are the final beneficiary's. The hub's node makes the second leg (DOCS/MULTI_HOST_ROUTING.md). Omitted from the wire when absent.
+    /// The currency the beneficiary is to receive, when it differs from `value.currency`. Only a payment through a hub can convert: OBP-API works out the amount received from the hub's rate (DOCS/MULTI_HOST_ROUTING.md). Omitted from the wire when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub final_bank_routing: Option<BankRouting>,
+    pub beneficiary_currency: Option<String>,
     /// Set on a payment a hub's node makes as the second leg of a payment it carries on: the first leg. Omitted from the wire when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_leg: Option<PreviousLeg>,
-}
-
-/// A bank's routing: a scheme and an address, for example BIC and DEMCZZ22.
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct BankRouting {
-    pub scheme: String,
-    pub address: String,
 }
 
 /// The first leg of a payment a hub carries on, as the second leg names it.

@@ -3,7 +3,7 @@
 # secrets/creditor.skey, address in secrets/creditor.addr).
 # Bank B is on both local OBP hosts: on OBP host A (localhost:8080) with Bank A, and on OBP host B
 # (localhost:8081) with Bank C. So it is the hub between them: A pays B directly, and A pays C
-# through B (DOCS/MULTI_HOST_ROUTING.md). commands/_helpers/obp_b_add_bank_b.sh sets Bank B up on
+# through B (DOCS/MULTI_HOST_ROUTING.md). commands/_helpers/obp_api_b_add_bank_b.sh sets Bank B up on
 # OBP host B.
 # Start from the repo root: dev/start_node_b.sh (it passes the node's OAuth2 client
 # credentials for each OBP host, from dev/local.env and dev/local-b.env).

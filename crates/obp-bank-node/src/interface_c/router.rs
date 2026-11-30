@@ -229,13 +229,21 @@ impl Router {
             );
         }
 
-        // A verified promise whose instruction names a final bank: this bank is the hub, so it carries the payment on instead of crediting a customer.
-        if verified {
-            // The final bank, if the instruction names one.
-            if let Some(final_bank_routing) = final_bank_routing_of(&cn) {
-                // Make the second leg (or return the first).
-                return self.forward(correlation_id, &cn, final_bank_routing).await;
+        // OBP-API chose this bank as the hub for a payment to a bank on another OBP host: carry it on instead of crediting a customer.
+        if let Some(onward) = &cn.onward {
+            // The onward leg is checked against the instruction the originating bank hashed, so the evidence must be there and verified.
+            if !verified {
+                // Say so in the log.
+                warn!(transaction_request_id = %cn.transaction_request_id, "credit_notification: an onward leg without verified promise evidence: not carried on");
+                // Neither carried on nor credited: parked for an operator.
+                return ReplyEnvelope::error(
+                    correlation_id,
+                    error_code::CBS_REJECTED,
+                    "an onward leg is carried on only with verified promise evidence, to check it against the originating bank's instruction",
+                );
             }
+            // Make the second leg (or return the first).
+            return self.forward(correlation_id, &cn, onward).await;
         }
 
         info!(
@@ -350,76 +358,66 @@ impl Router {
         }
     }
 
-    /// Carry a credit on as the second leg of a payment through this bank, the hub: find the final bank on another of the node's OBP hosts, and put a payment to it in the outbox there. The dispatcher then makes it like any payment. Safe to repeat: a redelivered credit finds the second leg it already made.
-    /// When no other OBP host has the final bank, or the node has no corridor account there for the currency, the first leg is returned to the originator, as for a credit the CBS refuses.
+    /// Carry a credit on as the second leg of a payment through this bank, the hub OBP-API chose: check the `onward` block against the first leg's instruction, find the beneficiary bank on the OBP host `onward` names, and put a payment to it in the outbox there. The dispatcher then makes it like any payment. Safe to repeat: a redelivered credit finds the second leg it already made.
+    /// When the onward leg does not match the instruction, the node is not on that OBP host, the beneficiary bank is not there, or the node has no corridor account there for the currency, the first leg is returned to the originator, as for a credit the CBS refuses.
     /// This first version carries the payment on once the first leg's promise has arrived: the first leg does not wait for the second (no conditional promise yet), so the hub carries the risk between the two.
-    async fn forward(
-        &self,
-        correlation_id: &str,
-        cn: &CreditNotification,
-        final_bank_routing: (String, String),
-    ) -> ReplyEnvelope {
-        // The final bank's routing scheme and address, for example BIC and DEMCZZ22.
-        let (scheme, address) = final_bank_routing;
-        // The node's other OBP hosts.
-        let targets: Vec<&ForwardTarget> = self
+    async fn forward(&self, correlation_id: &str, cn: &CreditNotification, onward: &Onward) -> ReplyEnvelope {
+        // The beneficiary bank's routing as the originating bank named it, once the onward leg is found to match the instruction.
+        let (scheme, address) = match check_onward(cn, onward) {
+            // The onward leg matches.
+            Ok(routing) => routing,
+            // It does not: return the first leg.
+            Err(reason) => return self.refuse_forward(correlation_id, cn, &reason).await,
+        };
+        // The node on the OBP host the beneficiary bank is on, if it is there.
+        let target = self
             .forward_targets
             .get()
             // Every OBP host the node is on, or none yet.
             .map(|targets| targets.as_slice())
             .unwrap_or_default()
             .iter()
-            // Not the one the credit came from.
-            .filter(|target| target.obp_host != self.obp_host)
-            .collect();
-        // Where the final bank was found: the OBP host and its bank_id there.
-        let mut found: Option<(&ForwardTarget, String)> = None;
-        // OBP hosts whose banks could not be listed.
-        let mut lookup_errors: Vec<String> = Vec::new();
-        // Look on each other OBP host in turn.
-        for target in targets {
-            // That OBP host's Open Corridor bank with the routing, if any.
-            match find_participant_bank(&target.obp, &scheme, &address).await {
-                // Found it: stop looking.
-                Ok(Some(bank_id)) => {
-                    // Keep where it was found.
-                    found = Some((target, bank_id));
-                    break;
-                }
-                // Not on this OBP host.
-                Ok(None) => {}
-                // This OBP host could not be asked.
-                Err(e) => lookup_errors.push(format!("OBP host {}: {e}", target.obp_host)),
+            // The OBP host OBP-API named, but never the one the credit came from.
+            .find(|target| target.obp_host != self.obp_host && target.obp_host.eq_ignore_ascii_case(onward.obp_host.trim()));
+        // The node is not on that OBP host, so it cannot pay there.
+        let Some(target) = target else {
+            // Return the first leg.
+            return self
+                .refuse_forward(correlation_id, cn, &format!("this hub is not on OBP host {}, where the beneficiary bank {scheme} {address} is", onward.obp_host))
+                .await;
+        };
+        // The beneficiary bank on that OBP host, so a payment it would refuse is returned now rather than stuck at the hub.
+        let final_bank_id = match find_participant_bank(&target.obp, &scheme, &address).await {
+            // Found it.
+            Ok(Some(bank_id)) => bank_id,
+            // It is not an Open Corridor participant there: return the first leg.
+            Ok(None) => {
+                return self
+                    .refuse_forward(correlation_id, cn, &format!("the beneficiary bank {scheme} {address} is not an Open Corridor participant on OBP host {}", target.obp_host))
+                    .await
             }
-        }
-        // The final bank was not found anywhere.
-        let Some((target, final_bank_id)) = found else {
-            // An OBP host that could not be asked might have it: try again later rather than return the money.
-            if !lookup_errors.is_empty() {
+            // That OBP host could not be asked: try again later rather than return the money.
+            Err(e) => {
                 // The reason, for the log and the reply.
-                let reason = format!("could not look up {scheme} {address}: {}", lookup_errors.join("; "));
+                let reason = format!("could not look up {scheme} {address} on OBP host {}: {e}", target.obp_host);
                 warn!(transaction_request_id = %cn.transaction_request_id, %reason, "credit_notification: cannot carry the payment on yet");
                 // Transient: OBP-API delivers the credit again.
                 return ReplyEnvelope::error(correlation_id, error_code::CBS_DELIVERY_FAILED, reason);
             }
-            // No route: return the first leg.
-            return self
-                .refuse_forward(correlation_id, cn, &format!("no route to the final bank {scheme} {address} from this hub"))
-                .await;
         };
-        // The corridor account that sends this currency on the final bank's OBP host.
-        let Some(account_id) = target.corridor_account_for(&cn.value.currency) else {
+        // The corridor account that sends the beneficiary's currency on that OBP host.
+        let Some(account_id) = target.corridor_account_for(&onward.beneficiary_value.currency) else {
             // Without one the hub cannot pay there: return the first leg.
             return self
                 .refuse_forward(
                     correlation_id,
                     cn,
-                    &format!("this hub has no corridor account for {} on OBP host {}", cn.value.currency, target.obp_host),
+                    &format!("this hub has no corridor account for {} on OBP host {}", onward.beneficiary_value.currency, target.obp_host),
                 )
                 .await;
         };
-        // The second leg, built from the first leg's instruction.
-        let request = match self.second_leg(cn, &scheme, &address) {
+        // The second leg, built from the first leg's instruction and the onward leg.
+        let request = match self.second_leg(cn, onward) {
             // Built.
             Ok(request) => request,
             // The first leg's instruction is missing something the second leg needs: return the first leg.
@@ -440,13 +438,13 @@ impl Router {
         let new_id = uuid::Uuid::new_v4().to_string();
         // A fresh salt for its promise commitment.
         let salt = uuid::Uuid::new_v4().simple().to_string();
-        // Put it in the outbox on the final bank's OBP host.
+        // Put it in the outbox on the beneficiary bank's OBP host.
         let inserted = self
             .outbox
             .insert_with_idempotency_key(
                 crate::outbox::NewEntry {
                     transaction_request_id: &new_id,
-                    // The OBP host the final bank is on.
+                    // The OBP host the beneficiary bank is on.
                     obp_host: &target.obp_host,
                     // The hub's bank there.
                     bank_id: &target.bank_id,
@@ -489,7 +487,7 @@ impl Router {
             second_leg_transaction_request_id = %second_leg_id,
             obp_host = %target.obp_host,
             final_bank_id = %final_bank_id,
-            "credit_notification: carried on to the final bank as a second leg"
+            "credit_notification: carried on to the beneficiary bank as a second leg"
         );
         // Tell OBP-API the credit was handled.
         ReplyEnvelope::ok(
@@ -505,33 +503,15 @@ impl Router {
         )
     }
 
-    /// The second leg of a payment through this hub: the same value, beneficiary, originator and charge policy as the first leg's instruction, paid to the final bank, and naming the first leg.
-    fn second_leg(
-        &self,
-        cn: &CreditNotification,
-        scheme: &str,
-        address: &str,
-    ) -> Result<crate::rest::types::InitiateRequest, String> {
+    /// The second leg of a payment through this hub: paid to the beneficiary named in the first leg's instruction, for what the onward leg says they receive, with the same originator and charge policy, and naming the first leg.
+    fn second_leg(&self, cn: &CreditNotification, onward: &Onward) -> Result<crate::rest::types::InitiateRequest, String> {
         use crate::rest::types as a1;
         // The first leg's instruction, from the promise preimage (verified before this is called).
-        let preimage: serde_json::Value = cn
-            .promise_preimage
-            .as_deref()
-            // Parse it.
-            .map(serde_json::from_str)
-            // No preimage.
-            .ok_or("no preimage on the credit")?
-            // Not JSON.
-            .map_err(|e| format!("preimage is not JSON: {e}"))?;
-        // The instruction the first leg's originating bank sent.
-        let instruction = &preimage["instruction"];
-        // The final beneficiary: the first leg's `to`.
-        let mut to: a1::BeneficiaryRouting = serde_json::from_value(instruction["to"].clone())
+        let instruction = instruction_of(cn)?;
+        // The beneficiary and their bank, exactly as the originating bank named them.
+        let to: a1::BeneficiaryRouting = serde_json::from_value(instruction["to"].clone())
             // Say what was wrong.
             .map_err(|e| format!("the first leg's beneficiary cannot be read: {e}"))?;
-        // Paid to the final bank, not to this hub.
-        to.other_bank_routing_scheme = scheme.to_string();
-        to.other_bank_routing_address = address.to_string();
         // The Travel Rule originator travels on unchanged.
         let originator: a1::Originator = serde_json::from_value(instruction["originator"].clone())
             // Say what was wrong.
@@ -539,10 +519,10 @@ impl Router {
         // The first leg's description, kept short.
         let first_description = instruction["description"].as_str().unwrap_or_default();
         Ok(a1::InitiateRequest {
-            // The same value: this version adds no hub fee and no currency conversion.
+            // What the beneficiary receives: this version adds no hub fee.
             value: a1::MoneyValue {
-                currency: cn.value.currency.clone(),
-                amount: cn.value.amount.clone(),
+                currency: onward.beneficiary_value.currency.clone(),
+                amount: onward.beneficiary_value.amount.clone(),
             },
             // Says which payment this carries on.
             description: format!("Carried on from {} (OBP host {}): {}", cn.transaction_request_id, self.obp_host, first_description)
@@ -555,8 +535,8 @@ impl Router {
             charge_policy: instruction["charge_policy"].as_str().unwrap_or("SHARED").to_string(),
             // Not a return.
             return_of: None,
-            // The final bank is reached: no further hub.
-            final_bank_routing: None,
+            // Already in the currency the beneficiary receives.
+            beneficiary_currency: None,
             // The first leg, which this one carries on.
             previous_leg: Some(a1::PreviousLeg {
                 obp_host: self.obp_host.clone(),
@@ -663,8 +643,8 @@ impl Router {
             },
             charge_policy: "SHARED".into(),
             return_of: Some(cn.transaction_request_id.clone()),
-            // A return goes straight back to the originating bank.
-            final_bank_routing: None,
+            // A return goes back in the currency it came in.
+            beneficiary_currency: None,
             // Not a second leg.
             previous_leg: None,
         };
@@ -1115,25 +1095,88 @@ fn parse_minor_units(amount: &str, decimals: u32) -> Result<u128, String> {
         .ok_or_else(|| "amount overflow".into())
 }
 
-/// The final bank a promise's instruction names (`final_bank_routing`), as scheme and address, when this bank is the hub that should carry it on. None for an ordinary payment, a return, or a credit without a readable preimage.
-fn final_bank_routing_of(cn: &CreditNotification) -> Option<(String, String)> {
+/// The instruction the originating bank hashed, from the promise preimage.
+fn instruction_of(cn: &CreditNotification) -> Result<serde_json::Value, String> {
+    // The preimage, as JSON.
+    let preimage: serde_json::Value = cn
+        .promise_preimage
+        .as_deref()
+        // Parse it.
+        .map(serde_json::from_str)
+        // No preimage.
+        .ok_or("no preimage on the credit")?
+        // Not JSON.
+        .map_err(|e| format!("preimage is not JSON: {e}"))?;
+    // The instruction inside it.
+    Ok(preimage["instruction"].clone())
+}
+
+/// A bank routing scheme as compared: upper case, with SWIFT_BIC taken as BIC, as OBP-API compares them.
+fn bank_scheme(scheme: &str) -> String {
+    // Upper case, without spaces around it.
+    let scheme = scheme.trim().to_uppercase();
+    // SWIFT_BIC is another name for BIC.
+    if scheme == "SWIFT_BIC" { "BIC".to_string() } else { scheme }
+}
+
+/// Check the onward leg OBP-API sent against the instruction the originating bank hashed, which OBP-API cannot change. Returns the beneficiary bank's routing as the instruction names it.
+/// The beneficiary bank must be one of the onward route's routings. The beneficiary must receive the currency the instruction asks for. This node does not convert currencies yet, so the onward leg must be in the currency sent, for the amount sent.
+fn check_onward(cn: &CreditNotification, onward: &Onward) -> Result<(String, String), String> {
     // A return goes back the way it came, never on.
     if cn.return_of.is_some() {
-        return None;
+        return Err("a return is never carried on through a hub".into());
     }
     // The instruction the originating bank hashed.
-    let preimage: serde_json::Value = serde_json::from_str(cn.promise_preimage.as_deref()?).ok()?;
-    // Its final bank, if any.
-    let routing = &preimage["instruction"]["final_bank_routing"];
-    // The scheme, for example BIC.
-    let scheme = routing["scheme"].as_str()?.trim();
-    // The address, for example DEMCZZ22.
-    let address = routing["address"].as_str()?.trim();
+    let instruction = instruction_of(cn)?;
+    // The beneficiary bank's routing scheme there, for example BIC.
+    let scheme = instruction["to"]["other_bank_routing_scheme"].as_str().unwrap_or_default().trim().to_string();
+    // Its address, for example DEMCZZ22.
+    let address = instruction["to"]["other_bank_routing_address"].as_str().unwrap_or_default().trim().to_string();
     // Both are needed.
     if scheme.is_empty() || address.is_empty() {
-        return None;
+        return Err("the first leg's instruction does not name the beneficiary bank".into());
     }
-    Some((scheme.to_string(), address.to_string()))
+    // The onward route must reach the bank the originating bank named.
+    let same_bank = onward
+        .beneficiary_bank_routings
+        .iter()
+        // Same scheme and address, ignoring case.
+        .any(|routing| bank_scheme(&routing.scheme) == bank_scheme(&scheme) && routing.address.trim().eq_ignore_ascii_case(&address));
+    // Another bank: OBP-API's onward leg contradicts the instruction.
+    if !same_bank {
+        return Err(format!("the onward leg is to a different bank from the one the originating bank named ({scheme} {address})"));
+    }
+    // The currency sent.
+    let sent_currency = cn.value.currency.trim().to_uppercase();
+    // The currency the originating bank asked the beneficiary to receive: the currency sent unless it named another.
+    let asked_currency = instruction["beneficiary_currency"]
+        .as_str()
+        .map(|currency| currency.trim().to_uppercase())
+        .filter(|currency| !currency.is_empty())
+        .unwrap_or_else(|| sent_currency.clone());
+    // The currency the onward leg pays.
+    let onward_currency = onward.beneficiary_value.currency.trim().to_uppercase();
+    // It must be the one asked for.
+    if onward_currency != asked_currency {
+        return Err(format!("the onward leg pays {onward_currency}, but the originating bank asked for {asked_currency}"));
+    }
+    // This node publishes no rates, so it has offered no conversion.
+    if onward_currency != sent_currency {
+        return Err(format!("this hub does not convert {sent_currency} to {onward_currency}"));
+    }
+    // Same currency: the beneficiary receives exactly the amount sent, compared to eight decimal places.
+    let same_amount = matches!(
+        (parse_minor_units(&cn.value.amount, 8), parse_minor_units(&onward.beneficiary_value.amount, 8)),
+        (Ok(sent), Ok(received)) if sent == received
+    );
+    // A different amount contradicts the payment.
+    if !same_amount {
+        return Err(format!(
+            "the onward leg pays {} {onward_currency}, but {} {sent_currency} was sent",
+            onward.beneficiary_value.amount, cn.value.amount
+        ));
+    }
+    Ok((scheme, address))
 }
 
 /// The bank_id of the Open Corridor participant on an OBP host whose bank routing matches (scheme and address compared without case), from that OBP-API's getBanks. None when no participant there has it.
@@ -1665,15 +1708,27 @@ mod tests {
         );
     }
 
-    /// A credit for a payment through this bank as the hub: `to` names this bank, with the final beneficiary's account, and `final_bank_routing` names the final bank by BIC.
-    fn credit_through_hub() -> (String, String) {
+    /// The onward leg OBP-API sends with a payment it routes through this bank: to Bank C (BIC DEMCZZ22) on OBP host B, which receives 300.00 KES.
+    fn onward_to_bank_c() -> serde_json::Value {
+        serde_json::json!({
+            "beneficiary_bank_full_name": "Bank C",
+            "beneficiary_bank_routings": [{"scheme": "BIC", "address": "DEMCZZ22"}],
+            "obp_host": "test-host-b:8081",
+            "country": "KE",
+            "beneficiary_value": {"currency": "KES", "amount": "300.00"},
+            "rate": null
+        })
+    }
+
+    /// A credit for a payment through this bank as the hub: `to` names Bank C by BIC, with its customer's account. OBP-API chose this bank as the hub and adds `onward`. `with_evidence` false leaves the promise evidence out.
+    fn credit_through_hub_with(onward: serde_json::Value, beneficiary_currency: Option<&str>, with_evidence: bool) -> (String, String) {
         // The instruction the originating bank hashed.
-        let instruction = serde_json::json!({
+        let mut instruction = serde_json::json!({
             "value": {"currency": "KES", "amount": "300.00"},
             "description": "School fees",
             "to": {
                 "name": "Cara Customer", "description": "",
-                "other_bank_routing_scheme": "BIC", "other_bank_routing_address": "DEMBZZ22",
+                "other_bank_routing_scheme": "BIC", "other_bank_routing_address": "DEMCZZ22",
                 "other_account_routing_scheme": "ACCOUNT_NUMBER", "other_account_routing_address": "c-123",
                 "other_account_secondary_routing_scheme": "", "other_account_secondary_routing_address": "",
                 "other_branch_routing_scheme": "", "other_branch_routing_address": ""
@@ -1683,8 +1738,11 @@ mod tests {
                 "account_routing": {"scheme": "IBAN", "address": "KE93 0000 1234"}
             },
             "charge_policy": "SHARED",
-            "final_bank_routing": {"scheme": "BIC", "address": "DEMCZZ22"},
         });
+        // The currency the beneficiary is to receive, when the originating bank asked for another.
+        if let Some(currency) = beneficiary_currency {
+            instruction["beneficiary_currency"] = serde_json::json!(currency);
+        }
         // The preimage around it.
         let preimage = serde_json::json!({
             "transaction_request_id": "tr-leg-1",
@@ -1697,15 +1755,26 @@ mod tests {
         let salt = "00112233445566778899aabbccddeeff";
         let commitment = PromiseRecord::compute_commitment(preimage.as_bytes(), salt.as_bytes());
         // The credit notification.
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "transaction_request_id": "tr-leg-1",
             "value": {"currency": "KES", "amount": "300.00"},
             "originator": {"name": "Alice Sender"},
             "beneficiary": {"name": "Cara Customer", "account_routing": {"scheme": "ACCOUNT_NUMBER", "address": "c-123"}},
             "promise_id": "tx-leg-1", "promise_blockchain": "cardano",
-            "promise_commitment": commitment, "promise_salt": salt, "promise_preimage": preimage,
+            "onward": onward,
         });
+        // The evidence, unless left out.
+        if with_evidence {
+            body["promise_commitment"] = serde_json::json!(commitment);
+            body["promise_salt"] = serde_json::json!(salt);
+            body["promise_preimage"] = serde_json::json!(preimage);
+        }
         (body.to_string(), "tr-leg-1".into())
+    }
+
+    /// The usual credit through this hub: to Bank C on OBP host B, in KES, with the evidence.
+    fn credit_through_hub() -> (String, String) {
+        credit_through_hub_with(onward_to_bank_c(), None, true)
     }
 
     /// A stub OBP-API answering getBanks with the given banks body, or with a 500 when `banks` is None.
@@ -1788,7 +1857,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].transaction_request_id, second_leg_id);
         assert_eq!(rows[0].account_id, "settlement-ke-b");
-        // Paid to the final bank, to the same beneficiary, with the same value and originator, naming the first leg.
+        // Paid to Bank C, to the same beneficiary, for what the onward leg says they receive, with the same originator, naming the first leg.
         let payload: serde_json::Value = serde_json::from_str(&rows[0].request_payload).unwrap();
         assert_eq!(payload["to"]["other_bank_routing_scheme"], "BIC");
         assert_eq!(payload["to"]["other_bank_routing_address"], "DEMCZZ22");
@@ -1798,7 +1867,7 @@ mod tests {
         assert_eq!(payload["originator"]["name"], "Alice Sender");
         assert_eq!(payload["previous_leg"]["obp_host"], "test-host-a:8080");
         assert_eq!(payload["previous_leg"]["transaction_request_id"], id);
-        assert!(payload.get("final_bank_routing").is_none(), "the second leg goes no further");
+        assert!(payload.get("beneficiary_currency").is_none(), "the second leg converts nothing");
         // The evidence says where it went.
         let rec = r.evidence.get(&id).await.unwrap().unwrap();
         assert_eq!(rec.cbs_status.as_deref(), Some("FORWARDED"));
@@ -1838,6 +1907,73 @@ mod tests {
         let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-hub-4", body.as_bytes()).await;
         // Transient: OBP-API delivers it again later; no money moves yet.
         assert_eq!(reply.status.error_code, error_code::CBS_DELIVERY_FAILED);
+        assert!(r.outbox.list("test-host-a:8080", "ke.01.kcs", 10).await.unwrap().is_empty());
+        assert!(r.outbox.list("test-host-b:8081", "ke.01.kcs", 10).await.unwrap().is_empty());
+    }
+
+    /// Handle a credit through the hub, with Bank C on OBP host B, and expect the first leg to be returned: nothing on OBP host B, a return on OBP host A, and the reason in the log.
+    async fn assert_returned(body: &str, id: &str) {
+        // OBP host B has Bank C.
+        let r = hub_router(&obp_banks_stub(Some(banks_with_bank_c())).await).await;
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-hub-check", body.as_bytes()).await;
+        // Handled, with a return.
+        assert!(reply.is_ok(), "expected ok, got {:?}", reply.status);
+        assert_eq!(reply.data["cbs_status"], "NOT_FORWARDED");
+        // Nothing on OBP host B.
+        assert!(r.outbox.list("test-host-b:8081", "ke.01.kcs", 10).await.unwrap().is_empty());
+        // The return is on OBP host A.
+        let rows = r.outbox.list("test-host-a:8080", "ke.01.kcs", 10).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        let payload: serde_json::Value = serde_json::from_str(&rows[0].request_payload).unwrap();
+        assert_eq!(payload["return_of"], id);
+    }
+
+    #[tokio::test]
+    async fn hub_returns_an_onward_leg_to_a_different_bank() {
+        // OBP-API's onward leg names Bank D, but the originating bank named Bank C.
+        let mut onward = onward_to_bank_c();
+        onward["beneficiary_bank_routings"] = serde_json::json!([{"scheme": "BIC", "address": "DEMDZZ22"}]);
+        let (body, id) = credit_through_hub_with(onward, None, true);
+        assert_returned(&body, &id).await;
+    }
+
+    #[tokio::test]
+    async fn hub_returns_an_onward_leg_for_a_different_amount() {
+        // OBP-API's onward leg pays more than was sent.
+        let mut onward = onward_to_bank_c();
+        onward["beneficiary_value"]["amount"] = serde_json::json!("3000.00");
+        let (body, id) = credit_through_hub_with(onward, None, true);
+        assert_returned(&body, &id).await;
+    }
+
+    #[tokio::test]
+    async fn hub_returns_an_onward_leg_that_converts() {
+        // The originating bank asked for NGN, and the onward leg pays NGN: this node does not convert yet.
+        let mut onward = onward_to_bank_c();
+        onward["beneficiary_value"] = serde_json::json!({"currency": "NGN", "amount": "3360.00"});
+        onward["rate"] = serde_json::json!("11.2");
+        let (body, id) = credit_through_hub_with(onward, Some("NGN"), true);
+        assert_returned(&body, &id).await;
+    }
+
+    #[tokio::test]
+    async fn hub_returns_an_onward_leg_to_an_obp_host_it_is_not_on() {
+        // OBP-API's onward leg is to an OBP host this node is not on.
+        let mut onward = onward_to_bank_c();
+        onward["obp_host"] = serde_json::json!("test-host-z:8082");
+        let (body, id) = credit_through_hub_with(onward, None, true);
+        assert_returned(&body, &id).await;
+    }
+
+    #[tokio::test]
+    async fn hub_parks_an_onward_leg_without_evidence() {
+        // OBP host B has Bank C.
+        let r = hub_router(&obp_banks_stub(Some(banks_with_bank_c())).await).await;
+        // The onward leg cannot be checked without the preimage.
+        let (body, _id) = credit_through_hub_with(onward_to_bank_c(), None, false);
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-hub-5", body.as_bytes()).await;
+        // Parked for an operator: neither carried on nor returned. The CBS stub is unreachable, so it was not credited either.
+        assert_eq!(reply.status.error_code, error_code::CBS_REJECTED);
         assert!(r.outbox.list("test-host-a:8080", "ke.01.kcs", 10).await.unwrap().is_empty());
         assert!(r.outbox.list("test-host-b:8081", "ke.01.kcs", 10).await.unwrap().is_empty());
     }

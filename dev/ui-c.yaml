@@ -17,7 +17,7 @@ ui_defaults: {}
 # OBP-API B + its own OBP-OIDC (:9001) for the setup page. The admin logs in interactively, and
 # this app exchanges the code server-side. The Consumer 'obp-bank-node-app-c' (redirect URL
 # http://localhost:8094/setup/callback) is created on B by
-# commands/_helpers/obp_b_bank_node_setup.sh; start_ui_c.sh passes its key and secret from
+# commands/_helpers/obp_api_b_bank_node_setup.sh; start_ui_c.sh passes its key and secret from
 # dev/local-b.env, so they are not stored here.
 obp_api:
   base_url: "http://localhost:8081"
@@ -27,7 +27,7 @@ obp_api:
   callback_url: "http://localhost:8094/setup/callback"
 
 # Desired Open Corridor state the setup page reconciles OBP-API B against. This app acts for its
-# own bank only. dev/setup_obp.sh, run against B by obp_b_bank_node_setup.sh, already creates all
+# own bank only. dev/setup_obp.sh, run against B by obp_api_b_bank_node_setup.sh, already creates all
 # of this, so the page should show it green.
 setup:
   routing_schemes:
