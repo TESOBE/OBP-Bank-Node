@@ -27,13 +27,12 @@
 
     <section id="select">
       <details id="select-details" open>
-      <summary><h2><span class="step">0</span> Select</h2></summary>
-      <p class="hint">The Bank Node that sends the payment. The node is the bank's link to Open Corridor, not part of the payment.</p>
+      <summary><h2><span class="step">0</span> Node</h2></summary>
+      <p class="hint">The Bank Node you work as: it sends the payments in step 1 and triggers the settlements in step 5. The node is the bank's link to Open Corridor, not part of a payment.</p>
       <div class="grid">
-        <label>Sending node
+        <label>Node
           <span class="fnote">configured nodes</span>
           <select id="send-node"></select>
-          <span class="fnote" id="send-node-account"></span>
         </label>
       </div>
       </details>
@@ -70,7 +69,7 @@
             <span class="helper-tag">Helper</span>
             <label class="helper-label" for="send-other-bank">Fill in from a bank</label>
             <select id="send-other-bank"></select>
-            <span class="fnote">Fills in the name and routings below. It is not part of the payment.</span>
+            <span class="fnote">Fills in the name and bank routing below. It is not part of the payment.</span>
           </div>
           <div class="party-row">
             <label>Name
@@ -87,10 +86,10 @@
               </span>
             </label>
             <label class="routing">Account routing (scheme · address)
-              <span class="fnote">checked by the beneficiary bank when it is credited</span>
+              <span class="fnote">the beneficiary's account at their bank; only that bank checks it, when it credits the payment</span>
               <span class="pair-inputs">
-                <input name="other_account_scheme" value="OBP" class="scheme" required>
-                <input name="other_account" value="settlement-b" required>
+                <input name="other_account_scheme" value="NG.NUBAN" class="scheme" required>
+                <input name="other_account" value="0123456789" required>
               </span>
             </label>
             <label class="short">Currency (optional)
@@ -105,6 +104,7 @@
             <label class="medium">Currency
               <span class="fnote">the node's corridor account currency</span>
               <input name="currency" value="KES" required>
+              <span class="fnote" id="send-node-account"></span>
             </label>
             <label class="short">Amount
               <span class="fnote">more than 0</span>
@@ -158,9 +158,6 @@
         Interface B; the net moves later on the rail (<code>SETTLING → SUBMITTED → FINAL</code>).</p>
       <form id="settle-form">
         <div class="grid">
-          <label>Triggering node
-            <select name="node" id="settle-node"></select>
-          </label>
           <label>Other bank
             <span class="fnote">Open Corridor banks on the OBP host (getBanks)</span>
             <select name="other_bank_id" id="settle-other-bank" required></select>

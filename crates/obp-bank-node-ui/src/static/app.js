@@ -224,7 +224,7 @@ async function selectHost(name) {
   await refresh();
 }
 
-// Read-only line under the Sending node select: the corridor account the
+// Read-only line under the Payment currency: the corridor account the
 // promise TR for the entered currency will be booked on — or a warning when
 // the node has no account for that currency (the node would refuse with
 // OBP-BANK-NODE-ROUTING-001).
@@ -339,19 +339,6 @@ async function fillBankSelect(select, node, wantedBankId) {
   return select.value;
 }
 
-// The account the beneficiary fields default to: the corridor account of a
-// configured node that serves the picked bank (the localhost demo runs both).
-// A real deployment fronts one node, so the account stays as typed.
-async function accountAtBank(bankId) {
-  for (const n of visibleNodes()) {
-    await fetchStatus(n.name);
-    // The node's bank on the selected OBP host.
-    const entry = nodeHostEntry(n.name);
-    if (entry?.bank_id === bankId && entry.account_id) return entry.account_id;
-  }
-  return null;
-}
-
 // ---- the Send form's bank picker ------------------------------------------
 
 // The banks a payment from the selected OBP host can go to, as the Send form's picker lists them.
@@ -387,7 +374,7 @@ async function payableBanks(node) {
     routings.forEach((routing) => listed.add(routingKey(routing)));
     const routing = preferredRouting(routings) || { scheme: "OBP", address: bank.bank_id };
     const name = bank.full_name && bank.full_name !== bank.bank_id ? `${bank.full_name} (${bank.bank_id})` : bank.bank_id;
-    choices.push({ kind: "direct", bankId: bank.bank_id, routing, label: `${name} · ${routing.scheme} ${routing.address}` });
+    choices.push({ kind: "direct", routing, label: `${name} · ${routing.scheme} ${routing.address}` });
   }
   for (const hub of members) {
     for (const route of hub.onward_routes || []) {
@@ -398,7 +385,7 @@ async function payableBanks(node) {
       routings.forEach((routing) => listed.add(routingKey(routing)));
       const routing = preferredRouting(routings);
       choices.push({
-        kind: "hop", bankId: null, routing,
+        kind: "hop", routing,
         label: `${route.full_name || routing.address} · ${routing.scheme} ${routing.address} · via ${hub.bank_id} to ${route.obp_host}`,
       });
     }
@@ -407,16 +394,13 @@ async function payableBanks(node) {
 }
 
 // Fill the Send form's beneficiary from a picked bank: its routing, and the default name.
-// For a bank on this OBP host, the account is the corridor account of a configured node that serves the
-// bank (the localhost demo runs several nodes); otherwise the account stays as typed.
+// The account stays as typed: it is the beneficiary's account at their bank, which only that bank knows.
 async function applySendChoice(choice) {
   if (!choice) return;
   const send = $("#send-form").elements;
   send.namedItem("other_bank_scheme").value = choice.routing.scheme;
   send.namedItem("other_bank").value = choice.routing.address;
   send.namedItem("beneficiary_name").value = `Beneficiary at ${choice.routing.address}`;
-  const accountId = choice.bankId ? await accountAtBank(choice.bankId) : null;
-  if (accountId) send.namedItem("other_account").value = accountId;
 }
 
 // Fill the Send form's bank picker, grouped by the number of hops. The routing already in the form is
@@ -453,7 +437,8 @@ async function fillSendBanks() {
 async function fillSettleBanks() {
   const select = $("#settle-other-bank");
   if (!select) return;
-  await fillBankSelect(select, $("#settle-node").value, select.value || $("#send-other-bank")?.value);
+  // The node picked in section 0 triggers the settlement.
+  await fillBankSelect(select, $("#send-node").value, select.value);
 }
 
 // ---- step 2: promises (outbox tables) ------------------------------------
@@ -886,7 +871,8 @@ async function onSend(e) {
 async function onSettle(e) {
   e.preventDefault();
   const form = e.target;
-  const node = form.elements.node.value;
+  // The node picked in section 0 triggers the settlement.
+  const node = $("#send-node").value;
   // Settled by the node's bank on the selected OBP host.
   const url = nodeBankUrl(node, "settlements");
   if (!url) return showResult($("#settle-result"), { ok: false, status: 0, body: { message: `${node} is not on OBP host ${CURRENT_HOST}` } });
@@ -926,6 +912,7 @@ function histInputs(form) {
 // Values a field always suggests, after its history: the bank routing schemes a payment can name.
 const FIELD_SUGGESTIONS = {
   other_bank_scheme: ["OBP", "BIC"],
+  other_account_scheme: ["NG.NUBAN", "IBAN", "OBP"],
 };
 
 function fillHistDatalist(name) {
@@ -966,15 +953,17 @@ function initFieldHistory(form) {
 
 // ---- boot + polling ------------------------------------------------------
 
-// Fill the Send and Settle node pickers with the selected OBP host's nodes,
-// keeping the picked node when it is still there.
+// Fill the node picker in section 0 with the selected OBP host's nodes, keeping the picked node when
+// it is still there. The picked node sends payments and triggers settlements.
 function fillNodeSelects() {
-  for (const sel of [$("#send-node"), $("#settle-node")]) {
-    if (!sel) continue;
-    const picked = sel.value;
-    sel.innerHTML = visibleNodes().map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))}</option>`).join("");
-    if (visibleNodes().some((n) => n.name === picked)) sel.value = picked;
-  }
+  const sel = $("#send-node");
+  if (!sel) return;
+  const picked = sel.value;
+  sel.innerHTML = visibleNodes().map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))}</option>`).join("");
+  if (visibleNodes().some((n) => n.name === picked)) sel.value = picked;
+  // With only one node to choose, there is no choice to make, so section 0 is hidden.
+  const section = $("#select");
+  if (section) section.hidden = visibleNodes().length <= 1;
 }
 
 // Refill everything in the forms that depends on the selected OBP host.
@@ -1228,6 +1217,7 @@ async function boot() {
   $("#settle-form")?.addEventListener("submit", onSettle);
   $("#send-node")?.addEventListener("change", () => {
     fillSendBanks();
+    fillSettleBanks();
     renderSendNodeAccount();
   });
   $("#send-other-bank")?.addEventListener("change", (e) => applySendChoice(SEND_BANK_CHOICES[Number(e.target.value)]));
@@ -1239,7 +1229,6 @@ async function boot() {
   });
   $("#send-form")?.elements.namedItem("currency")
     ?.addEventListener("input", renderSendNodeAccount);
-  $("#settle-node")?.addEventListener("change", fillSettleBanks);
   await fillSendBanks();
   await fillSettleBanks();
   document.addEventListener("click", (e) => {
