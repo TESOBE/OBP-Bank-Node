@@ -30,6 +30,7 @@ const CREDITS_HTML: &str = include_str!("static/credits.html");
 const SETTLEMENTS_HTML: &str = include_str!("static/settlements.html");
 const NETWORK_HTML: &str = include_str!("static/network.html");
 const RATIONALE_HTML: &str = include_str!("static/rationale.html");
+const HELP_HTML: &str = include_str!("static/help.html");
 const APP_JS: &str = include_str!("static/app.js");
 const STYLE_CSS: &str = include_str!("static/style.css");
 
@@ -86,6 +87,8 @@ pub fn build_router(state: AppState, setup: Option<crate::setup::SetupState>) ->
         .route("/network", get(|| async { Html(NETWORK_HTML) }))
         // What Open Corridor changes, and why it is worth guarding.
         .route("/rationale", get(|| async { Html(RATIONALE_HTML) }))
+        // The scripts that start, stop and set up the Bank Nodes and the local OBP instances.
+        .route("/help", get(|| async { Html(HELP_HTML) }))
         .route("/app.js", get(app_js))
         .route("/style.css", get(style_css))
         .route("/api/nodes", get(list_nodes))

@@ -1,0 +1,322 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2600" height="1720" viewBox="0 0 2600 1720" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#333"/></marker></defs>
+<rect width="2600" height="1720" fill="#fff"/>
+<text x="60" font-size="30" font-weight="bold" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="50.0">Open Corridor: a payment from Bank A to Bank C, through hub Bank B</tspan>
+</text>
+<text x="60" font-size="19" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="92.0">Bank A and Bank C are on different OBP hosts. Bank B is a member of both, and carries the payment on.</tspan>
+</text>
+<rect x="60" y="230" width="150" height="160" rx="4" fill="#f0d9fa" stroke="#222" stroke-width="2"/>
+<text x="135.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="135.0" y="297.0">9. Country A</tspan>
+<tspan x="135.0" y="323.0">Regulator</tspan>
+</text>
+<rect x="280" y="230" width="150" height="160" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="355.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="355.0" y="271.0">10. Country A</tspan>
+<tspan x="355.0" y="297.0">Regulated</tspan>
+<tspan x="355.0" y="323.0">Entities</tspan>
+<tspan x="355.0" y="349.0">(OBP API)</tspan>
+</text>
+<path d="M210,310 L278,310" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="221.8" y="298.5" width="44.4" height="23" fill="#fff"/>
+<text x="244" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="244" y="310.0">REST</tspan>
+</text>
+<rect x="2390" y="230" width="150" height="160" rx="4" fill="#f0d9fa" stroke="#222" stroke-width="2"/>
+<text x="2465.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2465.0" y="297.0">11. Country C</tspan>
+<tspan x="2465.0" y="323.0">Regulator</tspan>
+</text>
+<rect x="2170" y="230" width="150" height="160" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="2245.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2245.0" y="271.0">12. Country C</tspan>
+<tspan x="2245.0" y="297.0">Regulated</tspan>
+<tspan x="2245.0" y="323.0">Entities</tspan>
+<tspan x="2245.0" y="349.0">(OBP API)</tspan>
+</text>
+<path d="M2390,310 L2322,310" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="2333.8" y="298.5" width="44.4" height="23" fill="#fff"/>
+<text x="2356" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2356" y="310.0">REST</tspan>
+</text>
+<rect x="640" y="230" width="520" height="150" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="900.0" font-size="21" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="900.0" y="291.4">7. OBP Host A (OBP-API A)</tspan>
+<tspan x="900.0" y="318.7">Bank A, Bank B, Bank D</tspan>
+</text>
+<rect x="1440" y="230" width="520" height="150" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="1700.0" font-size="21" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1700.0" y="291.4">8. OBP Host B (OBP-API B)</tspan>
+<tspan x="1700.0" y="318.7">Bank B, Bank C, Bank E</tspan>
+</text>
+<path d="M640,305 L432,305" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="470.5" y="293.5" width="139.0" height="23" fill="#fff"/>
+<text x="540" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="540" y="305.0">Check Bank / FI</tspan>
+</text>
+<path d="M1960,305 L2168,305" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1994.5" y="293.5" width="139.0" height="23" fill="#fff"/>
+<text x="2064" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2064" y="305.0">Check Bank / FI</tspan>
+</text>
+<rect x="704" y="126" width="400" height="95" fill="#000" opacity=".12"/>
+<rect x="700" y="120" width="400" height="95" fill="#fde74c"/>
+<text x="900.0" font-size="16" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="900.0" y="146.7">No member has BIC DEMCZZ22: checks Bank A&#x27;s</tspan>
+<tspan x="900.0" y="167.5">routing policy, chooses hub Bank B and returns</tspan>
+<tspan x="900.0" y="188.3">the Transaction Request ID</tspan>
+</text>
+<rect x="1504" y="126" width="400" height="95" fill="#000" opacity=".12"/>
+<rect x="1500" y="120" width="400" height="95" fill="#fde74c"/>
+<text x="1700.0" font-size="16" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1700.0" y="146.7">Takes Bank B&#x27;s onward leg as an</tspan>
+<tspan x="1700.0" y="167.5">ordinary payment from Bank B</tspan>
+<tspan x="1700.0" y="188.3">to Bank C</tspan>
+</text>
+<g stroke="#222" stroke-width="2" fill="none"><circle cx="110" cy="730" r="9"/><line x1="110" y1="739" x2="110" y2="765"/><line x1="94" y1="750" x2="126" y2="750"/><line x1="110" y1="765" x2="96" y2="788"/><line x1="110" y1="765" x2="124" y2="788"/></g>
+<text x="110" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="110" y="805.0">1. Bank A Customer</tspan>
+</text>
+<rect x="210" y="670" width="150" height="170" rx="4" fill="#cfe3ff" stroke="#222" stroke-width="2"/>
+<text x="285.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="285.0" y="755.0">3. Bank A</tspan>
+</text>
+<path d="M130,752 L208,752" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="44" y="526" width="140" height="120" fill="#000" opacity=".12"/>
+<rect x="40" y="520" width="140" height="120" fill="#fde74c"/>
+<text x="110.0" font-size="17" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="110.0" y="546.9">Customer A</tspan>
+<tspan x="110.0" y="569.0">asks to pay</tspan>
+<tspan x="110.0" y="591.1">Customer C</tspan>
+<tspan x="110.0" y="613.2">at Bank C</tspan>
+</text>
+<rect x="219" y="546" width="150" height="105" fill="#000" opacity=".12"/>
+<rect x="215" y="540" width="150" height="105" fill="#fde74c"/>
+<text x="290.0" font-size="16" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="290.0" y="561.3">Bank A pays</tspan>
+<tspan x="290.0" y="582.1">BIC DEMCZZ22.</tspan>
+<tspan x="290.0" y="602.9">It need not</tspan>
+<tspan x="290.0" y="623.7">know the hub</tspan>
+</text>
+<rect x="500" y="480" width="190" height="520" rx="4" fill="#cfe3ff" stroke="#222" stroke-width="2"/>
+<text x="595.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="595.0" y="764.0">13. OBP Bank</tspan>
+<tspan x="595.0" y="790.0">Node A</tspan>
+<tspan x="595.0" y="816.0">(OBP &amp; Cardano)</tspan>
+</text>
+<path d="M362,760 L498,760" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#tail)" marker-end="url(#head)"/>
+<rect x="407.8" y="748.5" width="44.4" height="23" fill="#fff"/>
+<text x="430" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="430" y="760.0">REST</tspan>
+</text>
+<rect x="519" y="506" width="160" height="140" fill="#000" opacity=".12"/>
+<rect x="515" y="500" width="160" height="140" fill="#fde74c"/>
+<text x="595.0" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="595.0" y="531.0">Holds certs &amp;</tspan>
+<tspan x="595.0" y="550.5">Cardano address,</tspan>
+<tspan x="595.0" y="570.0">writes promise</tspan>
+<tspan x="595.0" y="589.5">A to B, reads</tspan>
+<tspan x="595.0" y="609.0">positions</tspan>
+</text>
+<rect x="1205" y="480" width="190" height="520" rx="4" fill="#cfe3ff" stroke="#222" stroke-width="2"/>
+<text x="1300.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1300.0" y="764.0">14. OBP Bank</tspan>
+<tspan x="1300.0" y="790.0">Node B (hub)</tspan>
+<tspan x="1300.0" y="816.0">(OBP &amp; Cardano)</tspan>
+</text>
+<rect x="1222" y="506" width="164" height="170" fill="#000" opacity=".12"/>
+<rect x="1218" y="500" width="164" height="170" fill="#fde74c"/>
+<text x="1300.0" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1300.0" y="536.2">On both OBP hosts.</tspan>
+<tspan x="1300.0" y="555.8">Checks the onward</tspan>
+<tspan x="1300.0" y="575.2">block against the</tspan>
+<tspan x="1300.0" y="594.8">hashed instruction,</tspan>
+<tspan x="1300.0" y="614.2">returns the payment</tspan>
+<tspan x="1300.0" y="633.8">if it does not match</tspan>
+</text>
+<rect x="1004" y="1006" width="190" height="80" fill="#000" opacity=".12"/>
+<rect x="1000" y="1000" width="190" height="80" fill="#fde74c"/>
+<text x="1095.0" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1095.0" y="1030.2">Bank B&#x27;s books:</tspan>
+<tspan x="1095.0" y="1049.8">owes C, is owed by A</tspan>
+</text>
+<rect x="1910" y="480" width="190" height="520" rx="4" fill="#cfe3ff" stroke="#222" stroke-width="2"/>
+<text x="2005.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2005.0" y="764.0">15. OBP Bank</tspan>
+<tspan x="2005.0" y="790.0">Node C</tspan>
+<tspan x="2005.0" y="816.0">(OBP &amp; Cardano)</tspan>
+</text>
+<rect x="1929" y="506" width="160" height="140" fill="#000" opacity=".12"/>
+<rect x="1925" y="500" width="160" height="140" fill="#fde74c"/>
+<text x="2005.0" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2005.0" y="531.0">Holds certs &amp;</tspan>
+<tspan x="2005.0" y="550.5">Cardano address,</tspan>
+<tspan x="2005.0" y="570.0">checks promise</tspan>
+<tspan x="2005.0" y="589.5">B to C, delivers</tspan>
+<tspan x="2005.0" y="609.0">the credit</tspan>
+</text>
+<rect x="2240" y="670" width="150" height="170" rx="4" fill="#cfe3ff" stroke="#222" stroke-width="2"/>
+<text x="2315.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2315.0" y="755.0">4. Bank C</tspan>
+</text>
+<path d="M2102,760 L2238,760" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#tail)" marker-end="url(#head)"/>
+<rect x="2147.8" y="748.5" width="44.4" height="23" fill="#fff"/>
+<text x="2170" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2170" y="760.0">REST</tspan>
+</text>
+<g stroke="#222" stroke-width="2" fill="none"><circle cx="2490" cy="730" r="9"/><line x1="2490" y1="739" x2="2490" y2="765"/><line x1="2474" y1="750" x2="2506" y2="750"/><line x1="2490" y1="765" x2="2476" y2="788"/><line x1="2490" y1="765" x2="2504" y2="788"/></g>
+<text x="2490" font-size="15" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2490" y="805.0">2. Bank C Customer</tspan>
+</text>
+<path d="M2392,752 L2470,752" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="2424" y="566" width="140" height="80" fill="#000" opacity=".12"/>
+<rect x="2420" y="560" width="140" height="80" fill="#fde74c"/>
+<text x="2490.0" font-size="17" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2490.0" y="589.0">Customer C</tspan>
+<tspan x="2490.0" y="611.1">is notified</tspan>
+</text>
+<rect x="2244" y="886" width="150" height="90" fill="#000" opacity=".12"/>
+<rect x="2240" y="880" width="150" height="90" fill="#fde74c"/>
+<text x="2315.0" font-size="17" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2315.0" y="914.0">Credits</tspan>
+<tspan x="2315.0" y="936.1">Customer C</tspan>
+</text>
+<rect x="740" y="870" width="420" height="50" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="950.0" font-size="18" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="950.0" y="895.0">5. RabbitMQ A (OBP Message Docs)</tspan>
+</text>
+<rect x="1440" y="870" width="420" height="50" rx="4" fill="#fde0b0" stroke="#222" stroke-width="2"/>
+<text x="1650.0" font-size="18" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1650.0" y="895.0">6. RabbitMQ B (OBP Message Docs)</tspan>
+</text>
+<path d="M692,560 C780,540 760,420 800,382" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="703.3" y="449.0" width="173.4" height="42" fill="#fff"/>
+<text x="790" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="790" y="460.2">Transaction Request</tspan>
+<tspan x="790" y="479.8">to BIC DEMCZZ22</tspan>
+</text>
+<path d="M920,382 L920,868" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="854" y="646" width="140" height="70" fill="#000" opacity=".12"/>
+<rect x="850" y="640" width="140" height="70" fill="#fde74c"/>
+<text x="920.0" font-size="14" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="920.0" y="665.9">Payment</tspan>
+<tspan x="920.0" y="684.1">instruction</tspan>
+</text>
+<path d="M1160,895 C1180,895 1185,760 1203,760" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1063.4" y="779.0" width="113.19999999999999" height="42" fill="#fff"/>
+<text x="1120" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1120" y="790.2">Credit with</tspan>
+<tspan x="1120" y="809.8">onward block</tspan>
+</text>
+<path d="M740,905 C720,905 715,900 692,900" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="713.3" y="939.0" width="173.4" height="42" fill="#fff"/>
+<text x="800" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="800" y="950.2">Settle instructions</tspan>
+<tspan x="800" y="969.8">A and B</tspan>
+</text>
+<path d="M1203,540 C1150,520 1130,450 1110,382" fill="none" stroke="#333" stroke-width="1.6" stroke-dasharray="8 6" marker-end="url(#head)"/>
+<rect x="1019.0" y="449.0" width="182.0" height="42" fill="#fff"/>
+<text x="1110" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1110" y="460.2">States onward routes</tspan>
+<tspan x="1110" y="479.8">to Bank C and Bank E</tspan>
+</text>
+<path d="M1397,560 C1470,540 1470,420 1500,382" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1403.3" y="449.0" width="173.4" height="42" fill="#fff"/>
+<text x="1490" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1490" y="460.2">Onward leg:</tspan>
+<tspan x="1490" y="479.8">Transaction Request</tspan>
+</text>
+<path d="M1760,382 L1760,868" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1694" y="646" width="140" height="70" fill="#000" opacity=".12"/>
+<rect x="1690" y="640" width="140" height="70" fill="#fde74c"/>
+<text x="1760.0" font-size="14" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1760.0" y="665.9">Credit</tspan>
+<tspan x="1760.0" y="684.1">notification</tspan>
+</text>
+<path d="M1860,895 C1880,895 1885,760 1908,760" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1728.3" y="808.5" width="173.4" height="23" fill="#fff"/>
+<text x="1815" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1815" y="820.0">Credit notification</tspan>
+</text>
+<path d="M1440,905 C1420,905 1415,900 1397,900" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1413.3" y="939.0" width="173.4" height="42" fill="#fff"/>
+<text x="1500" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1500" y="950.2">Settle instructions</tspan>
+<tspan x="1500" y="969.8">B and C</tspan>
+</text>
+<rect x="740" y="1150" width="1120" height="80" rx="4" fill="#ffffff" stroke="#222" stroke-width="2"/>
+<text x="1300.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1300.0" y="1190.0">16. Cardano Blockchain - Promises (one per leg: A to B, B to C)</tspan>
+</text>
+<rect x="560" y="1270" width="1560" height="80" rx="4" fill="#ffffff" stroke="#222" stroke-width="2"/>
+<text x="1340.0" font-size="20" font-weight="normal" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1340.0" y="1310.0">17. Stablecoin / Cardano Blockchain - Settlement (per pair of banks on one OBP host)</tspan>
+</text>
+<path d="M640,1002 C650,1080 780,1100 900,1148" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="673.3" y="1068.5" width="173.4" height="23" fill="#fff"/>
+<text x="760" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="760" y="1080.0">Make promise A to B</tspan>
+</text>
+<path d="M1300,1002 L1300,1148" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#tail)" marker-end="url(#head)"/>
+<rect x="1209.0" y="1089.0" width="182.0" height="42" fill="#fff"/>
+<text x="1300" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1300" y="1100.2">Make promise B to C,</tspan>
+<tspan x="1300" y="1119.8">check promise A to B</tspan>
+</text>
+<path d="M1960,1002 C1950,1080 1800,1100 1700,1148" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="1739.0" y="1068.5" width="182.0" height="23" fill="#fff"/>
+<text x="1830" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="1830" y="1080.0">Check promise B to C</tspan>
+</text>
+<path d="M545,1002 L600,1268" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="499.1" y="1188.5" width="121.8" height="23" fill="#fff"/>
+<text x="560" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="560" y="1200.0">Settle with B</tspan>
+</text>
+<path d="M1990,1268 L2050,1002" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="2013.5" y="1188.5" width="53.0" height="23" fill="#fff"/>
+<text x="2040" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2040" y="1200.0">Value</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1410.0">1) Customer A asks Bank A to pay Customer C at Bank C (BIC DEMCZZ22)</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1438.0">2) Node A sends the Transaction Request to OBP Host A, naming Bank C</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1466.0">3) OBP Host A finds no member with that BIC, so it checks Bank A&#x27;s routing</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1494.0">    policy and chooses hub Bank B, which states an onward route to Bank C</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1522.0">4) Node A writes the promise A to B on Cardano</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1550.0">5) OBP Host A sends Bank B a credit notification with an onward block</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1578.0">6) Node B checks the onward block, then sends the onward leg to OBP Host B</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1606.0">7) Node B writes the promise B to C on Cardano</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1634.0">8) Node C checks the promise, and Bank C credits Customer C</tspan>
+</text>
+<text x="60" font-size="18" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="60" y="1662.0">9) Bank A and Bank B settle on OBP Host A; Bank B and Bank C on OBP Host B</tspan>
+</text>
+<g transform="translate(2180,1560) scale(0.62)"><path transform="translate(0,-439)" d="M126.423 502.211C126.423 514.713 122.716 526.935 115.77 537.33C108.824 547.725 98.9518 555.827 87.4014 560.611C75.8511 565.396 63.1414 566.647 50.8795 564.208C38.6177 561.769 27.3545 555.749 18.5142 546.909C9.67395 538.068 3.65365 526.805 1.21462 514.543C-1.22441 502.282 0.027385 489.572 4.81171 478.021C9.59603 466.471 17.698 456.599 28.0931 449.653C38.4881 442.707 50.7094 439 63.2115 439C71.5129 438.999 79.7332 440.633 87.403 443.809C95.0727 446.985 102.042 451.641 107.912 457.511C113.782 463.381 118.438 470.35 121.614 478.02C124.79 485.69 126.424 493.91 126.423 502.211" fill="#51B265"/><path transform="translate(0,-439)" d="M89.3142 499.53C106.578 469.465 82.4636 462.82 82.4636 462.82C56.3139 454.991 39.1581 469.896 39.1581 469.896C26.6704 478.704 26.7976 500.235 26.7976 500.235C25.5939 527.852 42.1038 536.631 42.1038 536.631C42.1038 536.631 62.0684 550.489 87.9049 539.821C113.741 529.154 89.3534 499.51 89.3534 499.51L89.3142 499.53ZM77.2767 529.643C58.1342 531.953 49.8743 526.306 49.8743 526.306C49.8743 526.306 40.3227 520.591 40.0291 504.834C39.7355 489.078 43.5718 484.498 43.5718 484.498C45.9896 480.607 49.6165 477.616 53.8966 475.983C63.2917 472.372 73.8612 474.104 73.8612 474.104C73.8612 474.104 89.5197 475.249 79.4787 489.939C79.4787 489.939 59.8371 475.425 51.2445 490.996C51.2445 490.996 45.3725 503.171 53.6128 513.906C61.8531 524.642 80.7608 509.16 80.7608 509.16C80.7608 509.16 96.4682 527.343 77.3159 529.643H77.2767ZM71.4439 500.009L63.1547 504.903C60.6102 501.125 63.1058 496.222 63.1058 496.222L71.4439 500.009Z" fill="white"/></g>
+<text x="2275" font-size="15" font-weight="bold" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2275" y="1580.5">OPEN</tspan>
+<tspan x="2275" y="1600.0">BANK</tspan>
+<tspan x="2275" y="1619.5">PROJECT</tspan>
+</text>
+<text x="2420" font-size="20" font-weight="normal" text-anchor="start" dominant-baseline="middle" xml:space="preserve">
+<tspan x="2420" y="1600.0">(c) TESOBE 2026</tspan>
+</text>
+</svg>

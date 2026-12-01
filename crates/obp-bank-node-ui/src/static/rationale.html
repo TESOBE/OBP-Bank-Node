@@ -15,26 +15,43 @@
   <header>
     <a class="brand-logo" href="/" title="Open Bank Project"><svg width="28" height="28" viewBox="0 439 127 127" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Open Bank Project"><path d="M126.423 502.211C126.423 514.713 122.716 526.935 115.77 537.33C108.824 547.725 98.9518 555.827 87.4014 560.611C75.8511 565.396 63.1414 566.647 50.8795 564.208C38.6177 561.769 27.3545 555.749 18.5142 546.909C9.67395 538.068 3.65365 526.805 1.21462 514.543C-1.22441 502.282 0.027385 489.572 4.81171 478.021C9.59603 466.471 17.698 456.599 28.0931 449.653C38.4881 442.707 50.7094 439 63.2115 439C71.5129 438.999 79.7332 440.633 87.403 443.809C95.0727 446.985 102.042 451.641 107.912 457.511C113.782 463.381 118.438 470.35 121.614 478.02C124.79 485.69 126.424 493.91 126.423 502.211" fill="#51B265"/><path d="M89.3142 499.53C106.578 469.465 82.4636 462.82 82.4636 462.82C56.3139 454.991 39.1581 469.896 39.1581 469.896C26.6704 478.704 26.7976 500.235 26.7976 500.235C25.5939 527.852 42.1038 536.631 42.1038 536.631C42.1038 536.631 62.0684 550.489 87.9049 539.821C113.741 529.154 89.3534 499.51 89.3534 499.51L89.3142 499.53ZM77.2767 529.643C58.1342 531.953 49.8743 526.306 49.8743 526.306C49.8743 526.306 40.3227 520.591 40.0291 504.834C39.7355 489.078 43.5718 484.498 43.5718 484.498C45.9896 480.607 49.6165 477.616 53.8966 475.983C63.2917 472.372 73.8612 474.104 73.8612 474.104C73.8612 474.104 89.5197 475.249 79.4787 489.939C79.4787 489.939 59.8371 475.425 51.2445 490.996C51.2445 490.996 45.3725 503.171 53.6128 513.906C61.8531 524.642 80.7608 509.16 80.7608 509.16C80.7608 509.16 96.4682 527.343 77.3159 529.643H77.2767ZM71.4439 500.009L63.1547 504.903C60.6102 501.125 63.1058 496.222 63.1058 496.222L71.4439 500.009Z" fill="white"/></svg></a>
     <h1>OBP Bank Node — Rationale</h1>
-    <nav class="page-nav"><a href="/">overview</a> · <a href="/promises">promises</a> · <a href="/credits">credits</a> · <a href="/settlements">settlements</a> · <a href="/network">network</a> · <a href="/accounts">accounts</a> · <a href="/setup">setup</a></nav>
+    <nav class="page-nav"><a href="/">overview</a> · <a href="/promises">promises</a> · <a href="/credits">credits</a> · <a href="/settlements">settlements</a> · <a href="/network">network</a> · <a href="/accounts">accounts</a> · <a href="/setup">setup</a> · <a href="/help">help</a></nav>
     <div id="node-health" class="node-health"></div>
   </header>
 
   <main>
+    <section id="rationale-intro">
+      <h2>About this page</h2>
+      <p>This page explains the thinking behind Open Corridor: why it works the way it does, and the questions that came up while designing payments between banks on different OBP hosts. Some of it is built and some is still a design; each section says which. The full design is in OBP-Bank-Node's <code>DOCS/MULTI_HOST_ROUTING.md</code>.</p>
+      <h3>Terms used on this page</h3>
+      <ul class="rationale-list">
+        <li><strong>OBP host:</strong> one OBP-API, run by an operator. The banks that join it are its members, and they agree to its rules.</li>
+        <li><strong>Bank Node:</strong> the software each bank runs to send and receive payments through its OBP host, and to write to Cardano.</li>
+        <li><strong>Promise:</strong> a bank's commitment to pay another bank. A hash of it is written on Cardano, so both banks can check it later; the details stay with the two banks.</li>
+        <li><strong>Netting and settlement:</strong> two banks add up what they owe each other and, from time to time, pay only the difference (the net). Paying it is settlement.</li>
+        <li><strong>Hub:</strong> a bank that is a member of two OBP hosts and carries payments from one to the other.</li>
+        <li><strong>Leg:</strong> one bank-to-bank step of a payment. A payment through a hub has two: leg 1 from the sending bank to the hub, and leg 2 from the hub to the beneficiary bank.</li>
+        <li><strong>Route:</strong> a hub's statement that it can reach a bank on another OBP host.</li>
+        <li><strong>Conditional promise:</strong> a planned rule that leg 1 becomes final only once the beneficiary bank has accepted leg 2. It is not built yet.</li>
+      </ul>
+      <p>Sections: <a href="#rationale">what Open Corridor changes</a> · <a href="#rationale-hubs">hubs</a> · <a href="#rationale-game-theory">how the network forms</a> · <a href="#rationale-sanctions">sanctions and the choice of route</a> · <a href="#rationale-quiet-hub">when a hub goes quiet</a> · <a href="#rationale-onward-routes">how banks on other hosts appear</a> · <a href="#rationale-ask-first">checking with the beneficiary bank first</a> · <a href="#rationale-stablecoins">where stablecoins fit</a> · <a href="#rationale-ten-years">ten years from now</a></p>
+    </section>
+
     <section id="rationale">
-      <h2>What Open Corridor actually changes</h2>
-      <p class="hint">These are the parts worth guarding.</p>
+      <h2>What Open Corridor changes</h2>
+      <p class="hint">Compared with a payment through correspondent banks today.</p>
       <ul class="rationale-list">
         <li><strong>Speed:</strong> the customer is credited when the promise arrives, in seconds, not when the money moves.</li>
         <li><strong>Netting:</strong> banks settle one net amount from time to time, instead of every payment.</li>
         <li><strong>Less money tied up:</strong> banks don't need money sitting in accounts at every correspondent in advance.</li>
         <li><strong>Shared evidence:</strong> each promise is a commitment on a public ledger that both banks can check, instead of each bank trusting the other's records.</li>
-        <li><strong>Open and neutral:</strong> open-source software that any operator can run, rather than one network every bank must join.</li>
+        <li><strong>Open source:</strong> any operator can run an OBP host, so banks join one that suits their regulator, rather than one network every bank must join.</li>
       </ul>
     </section>
 
     <section id="rationale-hubs">
       <h2>Hubs</h2>
-      <p>Hubs avoid that because only the hub needs agreements on both sides.</p>
+      <p>To link two OBP hosts directly, their operators would have to agree with each other on rules, liability and supervision, across two regions and two regulators. Hubs avoid that, because only the hub needs agreements on both sides.</p>
       <ul class="rationale-list">
         <li>The operators of two hosts in different regions never sign anything with each other. Each runs its own host, with its own rules, members and pace.</li>
         <li>The hub is a bank that already has a business reason to be in both regions, and signs up to each host's rules the same way any member does.</li>
@@ -44,7 +61,7 @@
 
     <section id="rationale-game-theory">
       <h2>How the network forms</h2>
-      <p>Hosts are clubs that form around a regulatory fit, and hubs emerge where a bank can legally stand in two clubs.</p>
+      <p>OBP hosts tend to form around a regulator: banks under the same rules join the same host. Hubs appear where a bank is allowed to operate in two of those places.</p>
 
       <h3>Why a bank joins its home host</h3>
       <p>The decision is easy because the host fits its regulator. Same rules, same supervisor, often the same currency. Joining costs little and brings faster payments with banks it already deals with. That makes hosts fairly stable, local groups.</p>
@@ -66,7 +83,7 @@
         <li><strong>It looks like internet routing.</strong> Hosts are like networks that keep their own members. Hubs are like transit providers paid to carry traffic between them. Big hubs may agree to carry each other's traffic without charging (peering). The structure isn't designed; it comes from each party acting in its own interest.</li>
         <li><strong>Regulation can cut links quickly.</strong> A sanctions change or a lost licence removes a hub, and the routes through it go with it. Each host keeps working on its own, so the damage stays between hosts and doesn't spread inside them.</li>
       </ul>
-      <p>The overall shape: tight, stable groups at the regulatory level, and looser, commercially driven links between them that can change. The design's preference for discovered over declared routes fits that, because the links between hosts are the part most likely to change.</p>
+      <p>The overall shape: tight, stable groups at the regulatory level, and looser, commercially driven links between them that can change. That is why a hub confirms its routes from time to time and they expire, instead of being set up once by an operator: the links between hosts are the part most likely to change.</p>
     </section>
 
     <section id="rationale-sanctions">
@@ -78,10 +95,10 @@
         <li><strong>Approve its hubs in advance.</strong> In correspondent banking, a bank only uses intermediaries it has checked: who owns them, where they're licensed, how good their anti-money-laundering controls are. So the bank should list the hubs it accepts (an allow-list), rather than list the ones it won't use (a block list). A hub that's new to the network, or that moves to a sanctioned country, can't be used until the bank approves it.</li>
         <li><strong>Rule out countries.</strong> Beyond particular hubs, the bank should be able to say "never through these jurisdictions". That needs each hub's country to be known, which is a new thing a hub must declare.</li>
         <li><strong>Check the destination as well as the route.</strong> The beneficiary bank and its customer are screened as now, wherever the money goes on its way.</li>
-        <li><strong>See the route before committing, if it chooses to.</strong> That's the "bank confirms" mode in the design (section 6). Some regulators may require it.</li>
+        <li><strong>See the route before committing, if it chooses to.</strong> The design calls this "bank confirms" mode; it is not built yet. Some regulators may require it.</li>
         <li><strong>Have a record afterwards.</strong> Which hub was used and why goes in the audit trail.</li>
       </ul>
-      <p>The design already mentions "hubs the bank will not use" (section 6) and excluding hubs and jurisdictions (section 14). This should be an allow-list, not a block list.</p>
+      <p>This is built as each bank's routing policy: the hubs it approves, as an allow-list, and the countries and OBP hosts it excludes. A person at the bank sets it in API Manager.</p>
 
       <h3>Every bank in the chain also screens</h3>
       <p>The hub checks the payment against its own sanctions lists before sending it on. The originator details travel on both legs, so the hub and the beneficiary bank can screen the originator too. The sending bank screens, the hub screens, the beneficiary bank screens, as in correspondent banking.</p>
@@ -112,19 +129,19 @@
       <p>The version built now doesn't have this. Leg 1 is accepted on arrival, so a hub that goes quiet at that point leaves A's payment accepted but not carried on. A then has a claim against the hub under host A's rules, which is the correspondent-banking situation of today.</p>
 
       <h3>3. Silent after leg 2 is accepted</h3>
-      <p>C has credited its customer, and the hub owes C. If the hub then doesn't settle, that's the hub's default towards C on host B, handled under B's rules (assumption 4 in the design). The node already watches for this: an incoming settlement that's reported but never seen arriving, or netted long ago and still unpaid, is flagged for an operator.</p>
+      <p>C has credited its customer, and the hub owes C. If the hub then doesn't settle, that's the hub's default towards C on host B, handled under B's rules. The node already watches for this: an incoming settlement that's reported but never seen arriving, or netted long ago and still unpaid, is flagged for an operator.</p>
 
       <h3>4. Half-silent</h3>
       <p>A hub can be fine on one host and not the other: its link to host B is down, but it's still taking leg 1s on host A. To host A it looks healthy. That's another reason leg 1 shouldn't be final until leg 2 is accepted: only the result of leg 2 shows whether the hub can actually reach the other side. It also argues for the hub reporting its own health per host, so it stops accepting routed payments on A when it knows it can't reach B.</p>
 
       <h3>Over time</h3>
       <p>Routes expire, so a quiet hub drops out of routing within one validity period even if nobody notices. And if hubs are scored on completed legs, a hub that goes quiet now and then loses traffic gradually, without anyone having to decide to remove it.</p>
-      <p>So "discovered, not declared" only helps if routes expire, timeouts are short, and leg 1 never becomes final before leg 2. With those three, a hub that goes quiet costs some delay and a cancelled payment, not lost money.</p>
+      <p>So letting hubs state their own routes only works if routes expire, timeouts are short, and leg 1 never becomes final before leg 2. With those three, a hub that goes quiet costs some delay and a cancelled payment, not lost money.</p>
     </section>
 
     <section id="rationale-onward-routes">
       <h2>How banks on other hosts appear</h2>
-      <p>getBanks is central to OBP: a bank listed there is a member of this host, onboarded and checked by its operator under its rules. That meaning should not change. A bank on another host is never listed as a bank here. Instead, a hub's own record says which banks can be reached through it.</p>
+      <p>In OBP, Get Banks lists the banks on an OBP host: each one is a member, onboarded and checked by the operator under the host's rules. That meaning should not change. A bank on another host is never listed as a bank here. Instead, a hub's own record says which banks can be reached through it.</p>
       <ul class="rationale-list">
         <li><strong>The claim sits with the bank making it.</strong> "Through me you can reach Bank C" is the hub's statement about its own service, attached to its own record. The host operator vouches for its members; each member vouches for its own reach.</li>
         <li><strong>Netting comes out right.</strong> The sending bank pays the hub and nets with the hub. It never ends up netting with a bank it has no agreement with.</li>
@@ -161,7 +178,7 @@
 }</code></pre>
       <p>Routes get their own field rather than bank attributes. Attributes are flat name/value strings, so a route would be JSON inside a string: OBP-API couldn't check it or search it, and the node's automatic updates would sit among the attributes the operator edits by hand.</p>
 
-      <h3>What Get Banks and Get Bank would show</h3>
+      <h3>What Get Banks shows</h3>
       <p>On OBP host A (<code>localhost:8080</code>), with Bank B as the hub to Bank C on OBP host B. <code>GET /obp/v6.0.0/banks</code>:</p>
 <pre class="rationale-json"><code>{
   "banks": [
@@ -212,7 +229,7 @@
       <ul class="rationale-list">
         <li><strong>Bank C isn't in the <code>banks</code> list.</strong> It is not a member of OBP host A, so Get Banks still means "listed on this OBP". It appears only inside Bank B's <code>onward_routes</code>, as Bank B's claim that it can reach Bank C.</li>
         <li><strong>Bank A has an empty list,</strong> because it is not a hub.</li>
-        <li><strong>On OBP host B, Bank B would carry the reverse route,</strong> to Bank A on <code>localhost:8080</code>.</li>
+        <li><strong>On OBP host B, Bank B carries the reverse route,</strong> to Bank A on <code>localhost:8080</code>.</li>
       </ul>
 
       <h3>Which banks have onward routes</h3>
@@ -270,7 +287,7 @@
 
       <h3>So, with stablecoins</h3>
       <ul class="rationale-list">
-        <li><strong>The two banks could skip the hub entirely,</strong> if they're willing to settle each payment straight away and in full, with no credit, promise or netting, and if they exchange the compliance data some other way. That's a different model: real-time gross settlement on a public chain. It's simple, but it loses the main benefits: crediting at promise time against netted settlement, less money tied up, and the club's rules.</li>
+        <li><strong>The two banks could skip the hub entirely,</strong> if they're willing to settle each payment straight away and in full, with no credit, promise or netting, and if they exchange the compliance data some other way. That's a different model: real-time gross settlement on a public chain. It's simple, but it loses the main benefits: crediting at promise time against netted settlement, less money tied up, and the host's rules.</li>
         <li><strong>Inside Open Corridor,</strong> stablecoins are a better settlement rail, not a replacement for the structure. They shrink the hub's job: the hub no longer needs money sitting in each region to pay out, because it can settle both legs in the same stablecoin. What's left is the credit and legal role, which is the hard part anyway.</li>
       </ul>
 
@@ -313,7 +330,7 @@
       </ul>
 
       <h3>The likely picture</h3>
-      <p>Local regulated tokens inside each region. Hubs that convert between them. A rules and credit layer that decides who can promise what to whom, with the money movement underneath happening by itself on whatever ledger is allowed. That's roughly what Open Corridor is shaping up to be, with stablecoins and other digital money gradually replacing ADA and the bank rails underneath it.</p>
+      <p>Local regulated tokens inside each region. Hubs that convert between them. A rules and credit layer that decides who can promise what to whom, with the money movement underneath happening by itself on whatever ledger is allowed. Open Corridor would fit that picture, with stablecoins and other digital money gradually replacing the bank rails and the test ADA (Cardano's own currency) used for settlement now.</p>
       <p>Things could break differently, in either direction:</p>
       <ul class="rationale-list">
         <li><strong>Dollar stablecoins could win outright.</strong> If regulators give up on local-currency tokens, banks matter less for cross-border payments.</li>

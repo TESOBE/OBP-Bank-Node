@@ -39,6 +39,8 @@ header {
 /* Open Bank Project symbol, top left of every page */
 .brand-logo { display: flex; align-self: center; }
 .brand-logo svg { display: block; }
+/* Black and white, so the logo does not stand out from the page: the green disc takes the ink colour. */
+.brand-logo svg path:first-child { fill: var(--ink); }
 
 h1 { font-size: 1.2rem; margin: 0; }
 h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
@@ -273,10 +275,12 @@ footer {
 button.copy { padding: 0 .3rem; font-size: .8rem; line-height: 1.2; background: transparent; color: var(--dim); border: 1px solid currentColor; }
 button.copy:hover { color: inherit; }
 
-/* A helper control: it fills in other fields and is not sent. A dashed border, a tinted background
-   and a "Helper" tag set it apart from the payment's own fields. */
+/* A helper control: it fills in other fields and is not sent. A dashed border and a tinted background
+   set it apart from the payment's own fields. */
 .helper { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; padding: .45rem .6rem; margin: .15rem 0 .7rem; border: 1px dashed var(--dim); border-radius: 6px; background: var(--helper); }
-.helper-tag { font-size: .65rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--panel); background: var(--dim); border-radius: 999px; padding: .05rem .45rem; }
 .helper-label { flex-direction: row; font-size: .8rem; }
 .helper select { flex: 1 1 16rem; min-width: 0; }
 .helper .fnote { flex-basis: 100%; }
+
+/* Help page: the script tables. */
+.help-table td.mono { width: 34%; overflow-wrap: anywhere; }

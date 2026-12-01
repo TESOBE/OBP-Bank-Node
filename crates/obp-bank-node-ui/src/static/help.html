@@ -1,0 +1,113 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OBP Bank Node — Help</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <a class="brand-logo" href="/" title="Open Bank Project"><svg width="28" height="28" viewBox="0 439 127 127" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Open Bank Project"><path d="M126.423 502.211C126.423 514.713 122.716 526.935 115.77 537.33C108.824 547.725 98.9518 555.827 87.4014 560.611C75.8511 565.396 63.1414 566.647 50.8795 564.208C38.6177 561.769 27.3545 555.749 18.5142 546.909C9.67395 538.068 3.65365 526.805 1.21462 514.543C-1.22441 502.282 0.027385 489.572 4.81171 478.021C9.59603 466.471 17.698 456.599 28.0931 449.653C38.4881 442.707 50.7094 439 63.2115 439C71.5129 438.999 79.7332 440.633 87.403 443.809C95.0727 446.985 102.042 451.641 107.912 457.511C113.782 463.381 118.438 470.35 121.614 478.02C124.79 485.69 126.424 493.91 126.423 502.211" fill="#51B265"/><path d="M89.3142 499.53C106.578 469.465 82.4636 462.82 82.4636 462.82C56.3139 454.991 39.1581 469.896 39.1581 469.896C26.6704 478.704 26.7976 500.235 26.7976 500.235C25.5939 527.852 42.1038 536.631 42.1038 536.631C42.1038 536.631 62.0684 550.489 87.9049 539.821C113.741 529.154 89.3534 499.51 89.3534 499.51L89.3142 499.53ZM77.2767 529.643C58.1342 531.953 49.8743 526.306 49.8743 526.306C49.8743 526.306 40.3227 520.591 40.0291 504.834C39.7355 489.078 43.5718 484.498 43.5718 484.498C45.9896 480.607 49.6165 477.616 53.8966 475.983C63.2917 472.372 73.8612 474.104 73.8612 474.104C73.8612 474.104 89.5197 475.249 79.4787 489.939C79.4787 489.939 59.8371 475.425 51.2445 490.996C51.2445 490.996 45.3725 503.171 53.6128 513.906C61.8531 524.642 80.7608 509.16 80.7608 509.16C80.7608 509.16 96.4682 527.343 77.3159 529.643H77.2767ZM71.4439 500.009L63.1547 504.903C60.6102 501.125 63.1058 496.222 63.1058 496.222L71.4439 500.009Z" fill="white"/></svg></a>
+    <h1>OBP Bank Node — Help</h1>
+    <nav class="page-nav"><a href="/">overview</a> · <a href="/promises">promises</a> · <a href="/credits">credits</a> · <a href="/settlements">settlements</a> · <a href="/network">network</a> · <a href="/rationale">rationale</a> · <a href="/accounts">accounts</a> · <a href="/setup">setup</a></nav>
+    <div id="node-health" class="node-health"></div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Scripts to control the local stack</h2>
+      <p>These scripts start, stop and set up the OBP Bank Nodes and the local OBP instances on this laptop. Full paths are given for the scripts in the workspace's <code>commands/_helpers</code>; the ones starting <code>dev/</code> or <code>docker/</code> are in OBP-Bank-Node, so run them from its folder. The same list is in OBP-Bank-Node's <code>dev/README.md</code>.</p>
+    </section>
+
+    <section>
+      <h2>Start everything</h2>
+      <p class="hint">Run one of these in a terminal of your own. Each opens one terminal window per service.</p>
+      <table class="help-table">
+        <tr><th>Script</th><th>What it does</th></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/open_dev_env --oc</td><td>Opens the terminals and Zed windows for the whole local stack. With --oc it also starts Cardano (cardano-node and Ogmios) and the second OBP host B: OBP-API B, its OBP-OIDC, Bank Node C and UI C.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/open_dev_env_terminals_only --oc</td><td>The same, without the Zed windows.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/start_cardano.sh</td><td>Starts cardano-node and Ogmios (preprod) on their own. The chain stays on disk, so a restart takes seconds. Ogmios answers on :1337.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>Bank Nodes and UIs</h2>
+      <p class="hint">The Bank Node scripts are in OBP-Bank-Node; run them from that folder.</p>
+      <table class="help-table">
+        <tr><th>Script</th><th>What it does</th></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/bank_nodes_restart.sh</td><td>Stops nodes A, B and C and UIs A, B and C, builds once, then starts all six in the background and waits until each answers. Use it after a change to the code or to the UI&#x27;s pages. Logs: /tmp/obp-bank-node-a.log to -c.log, /tmp/obp-bank-ui-a.log to -c.log.</td></tr>
+        <tr><td class="mono">dev/start_node_a.sh, dev/start_node_b.sh, dev/start_node_c.sh</td><td>Start one node in the current terminal: A on :8088, B (the hub, on both OBP hosts) on :8089, C on :8093. Stop it with Ctrl+C.</td></tr>
+        <tr><td class="mono">dev/start_ui_a.sh, dev/start_ui_b.sh, dev/start_ui_c.sh</td><td>Start one UI in the current terminal: A on :8091, B on :8092, C on :8094. Stop it with Ctrl+C.</td></tr>
+        <tr><td class="mono">dev/up.sh check</td><td>Checks that what the nodes need is running. dev/up.sh setup waits for OBP-API and RabbitMQ, then runs the setup scripts.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>OBP host B (localhost:8081)</h2>
+      <p class="hint">OBP host A is OBP-API on :8080 with its OBP-OIDC on :9000, both started by open_dev_env.</p>
+      <table class="help-table">
+        <tr><th>Script</th><th>What it does</th></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_restart.sh</td><td>Starts OBP-API B on :8081 with the jar OBP-API A was last built into. If B runs an older build, it is restarted, so B always runs the same code as A. Log: /tmp/obp-api-b.log.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_stop.sh</td><td>Stops OBP-API B. A is not touched.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_start.sh</td><td>Starts B&#x27;s OBP-OIDC on :9001. Start OBP-API B first. Log: /tmp/obp-oidc-b.log.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_stop.sh</td><td>Stops B&#x27;s OBP-OIDC.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_cardano.sh start|stop</td><td>Starts or stops OBP-API B, its OBP-OIDC and Cardano together, in the right order.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_start.sh portal|api-manager</td><td>Starts Portal B (http://127.0.0.1:5194) or API Manager B (http://127.0.0.1:3013). Stop them with obp_api_b_frontend_stop.sh. Build them first with obp_api_b_frontend_build.sh.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>Set up (once; safe to run again)</h2>
+      <p class="hint">Each of these skips what already exists.</p>
+      <table class="help-table">
+        <tr><th>Script</th><th>What it does</th></tr>
+        <tr><td class="mono">dev/create_consumers.sh</td><td>Creates the nodes&#x27; and UIs&#x27; Consumers on OBP host A and writes their logins to dev/local.env.</td></tr>
+        <tr><td class="mono">dev/setup_rabbitmq.sh</td><td>Creates each bank&#x27;s RabbitMQ vhost and user.</td></tr>
+        <tr><td class="mono">dev/setup_obp.sh</td><td>Sets up the banks on OBP host A: corridor and settlement accounts, routing schemes, each node&#x27;s view and access, routing policies and settlement addresses.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_setup.sh</td><td>One-off setup for OBP-API B: its database, runtime folder and secrets.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_bank_node_setup.sh</td><td>Sets up Bank C on OBP host B for node C, and gives each bank its settlement address.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_add_bank_b.sh</td><td>Adds Bank B to OBP host B, so Bank B is the hub between the two OBP hosts.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_setup.sh</td><td>Creates the Consumers for Portal B and API Manager B.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/sync_obp_consumers.sh</td><td>Creates the Consumers for the local dev apps and writes their logins to each app&#x27;s .env. Run it if a UI&#x27;s setup page says &#x27;Invalid client&#x27;.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>Demo data and checks</h2>
+      <table class="help-table">
+        <tr><th>Script</th><th>What it does</th></tr>
+        <tr><td class="mono">dev/run_roundtrip.sh</td><td>Sends one payment from node A and follows it through every stage.</td></tr>
+        <tr><td class="mono">dev/bump_banks.sh</td><td>Moves the demo to a fresh set of bank ids, so the tables start empty. Nothing is deleted.</td></tr>
+        <tr><td class="mono">docker/cardano-bootstrap.sh status</td><td>Shows how far cardano-node has synced. The first sync from genesis takes 2 to 4 hours.</td></tr>
+        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/oc_remove_bank_h.sh</td><td>Removes what is left of the old hub bank H.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>Ports</h2>
+      <table class="help-table">
+        <tr><th>What</th><th>Port</th></tr>
+        <tr><td>OBP-API A, its OBP-OIDC</td><td class="mono">:8080, :9000</td></tr>
+        <tr><td>OBP-API B, its OBP-OIDC</td><td class="mono">:8081, :9001</td></tr>
+        <tr><td>Bank Nodes A, B, C</td><td class="mono">:8088, :8089, :8093</td></tr>
+        <tr><td>UIs A, B, C</td><td class="mono">:8091, :8092, :8094</td></tr>
+        <tr><td>Ogmios (Cardano)</td><td class="mono">:1337</td></tr>
+        <tr><td>RabbitMQ, its management page</td><td class="mono">:5672, :15672</td></tr>
+        <tr><td>CBS stub (the banks&#x27; core banking stand-in)</td><td class="mono">:9009</td></tr>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

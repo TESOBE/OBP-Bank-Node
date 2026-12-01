@@ -254,6 +254,10 @@ async function renderSendNodeAccount() {
 // "node|OBP host" -> the banks on that OBP host, as the node relays its getBanks
 // (GET /obp-bank-node/v5.1.0/hosts/HOST/banks); null when the node could not list them.
 const BANKS = {};
+// When each entry of BANKS was fetched, so a list is fetched again once it is a minute old.
+// A hub's onward routes arrive some minutes after the nodes start, and the page must show them without a reload.
+const BANKS_FETCHED_AT = {};
+const BANKS_MAX_AGE_MS = 60 * 1000;
 
 // The cache key for a node's banks on an OBP host (the selected one unless named).
 const banksKey = (node, host = CURRENT_HOST) => `${node}|${host}`;
@@ -268,10 +272,14 @@ async function fetchBanksOn(node, host) {
   // Only for an OBP host the node is on.
   const entry = nodeHostEntry(node, host);
   if (!entry) return null;
-  // Ask again when an earlier try failed (null), for example because the node was down.
-  if (!BANKS[banksKey(node, host)]) {
+  const key = banksKey(node, host);
+  // Ask again when an earlier try failed (null), for example because the node was down, or when the list is a minute old.
+  if (!BANKS[key] || Date.now() - (BANKS_FETCHED_AT[key] || 0) > BANKS_MAX_AGE_MS) {
     const r = await getJson(nodeUrl(node, `hosts/${encodeURIComponent(entry.host)}/banks`));
-    BANKS[banksKey(node, host)] = r.ok && Array.isArray(r.body?.banks) ? r.body.banks : null;
+    const banks = r.ok && Array.isArray(r.body?.banks) ? r.body.banks : null;
+    // Keep the last good list when a later fetch fails.
+    if (banks || !BANKS[key]) BANKS[key] = banks;
+    BANKS_FETCHED_AT[key] = Date.now();
   }
   return BANKS[banksKey(node, host)];
 }
@@ -328,10 +336,16 @@ async function fillBankSelect(select, node, wantedBankId) {
     const why = banks ? "no other Open Corridor banks on this OBP host" : "the node could not list the banks";
     select.innerHTML = `<option value="">${why}</option>`;
     select.disabled = true;
+    delete select.dataset.options;
     return "";
   }
   select.disabled = false;
-  select.innerHTML = banks.map(bankOption).join("");
+  // Redraw only when the list changed: redrawing closes the list if it is open.
+  const options = banks.map(bankOption).join("");
+  if (select.dataset.options !== options) {
+    select.innerHTML = options;
+    select.dataset.options = options;
+  }
   const note = select.parentElement?.querySelector(".fnote");
   const names = hostNames(node);
   if (note && names.length) note.textContent = `Open Corridor banks on ${names.join(", ")} (getBanks)`;
@@ -405,12 +419,16 @@ async function applySendChoice(choice) {
 
 // Fill the Send form's bank picker, grouped by the number of hops. The routing already in the form is
 // kept when a choice matches it; otherwise the first choice is applied.
-async function fillSendBanks() {
+// With keepForm (the regular refresh), the picker is redrawn only when the list of banks changed,
+// and the form is never changed: a routing typed by hand stays, with no choice selected.
+async function fillSendBanks(keepForm = false) {
   const select = $("#send-other-bank");
   if (!select) return;
   const send = $("#send-form").elements;
   const current = routingKey({ scheme: send.namedItem("other_bank_scheme").value, address: send.namedItem("other_bank").value });
   const choices = await payableBanks($("#send-node").value);
+  const labels = (list) => JSON.stringify((list || []).map((choice) => choice.label));
+  if (keepForm && choices && labels(choices) === labels(SEND_BANK_CHOICES)) return;
   SEND_BANK_CHOICES = choices || [];
   if (!choices || choices.length === 0) {
     const why = choices ? "no Open Corridor banks to pay from this OBP host" : "the node could not list the banks";
@@ -428,6 +446,8 @@ async function fillSendBanks() {
   const matching = choices.findIndex((choice) => routingKey(choice.routing) === current);
   if (matching >= 0) {
     select.value = String(matching);
+  } else if (keepForm) {
+    select.value = "";
   } else {
     select.value = "0";
     await applySendChoice(choices[0]);
@@ -876,6 +896,10 @@ async function onSettle(e) {
   // Settled by the node's bank on the selected OBP host.
   const url = nodeBankUrl(node, "settlements");
   if (!url) return showResult($("#settle-result"), { ok: false, status: 0, body: { message: `${node} is not on OBP host ${CURRENT_HOST}` } });
+  // A disabled picker is not checked by the browser, so say why nothing was sent.
+  if (!form.elements.other_bank_id.value) {
+    return showResult($("#settle-result"), { ok: false, status: 0, body: { message: "Pick the other bank first. The list is empty while the node cannot list the banks; it fills in by itself when the node answers." } });
+  }
   const r = await postJson(url, {
     other_bank_id: form.elements.other_bank_id.value,
     currency: form.elements.currency.value,
@@ -1175,6 +1199,9 @@ async function refresh() {
   if (renderHostTabs()) await refillForms();
   // Each node's banks, so the tables can show a BIC next to each bank_id (cached per node).
   await Promise.all(NODES.map((n) => fetchBanks(n.name)));
+  // New banks or onward routes appear in the pickers without a reload, for example once a node that was down answers.
+  await fillSendBanks(true);
+  await fillSettleBanks();
   if ($("#tr-tables") || $("#position-view")) {
     await fetchTrs();
     renderTrTables();

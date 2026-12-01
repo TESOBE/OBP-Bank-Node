@@ -112,7 +112,24 @@ async fn rationale_page_is_served() {
     let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
     let page = String::from_utf8(bytes.to_vec()).unwrap();
     // It holds the list.
-    assert!(page.contains("What Open Corridor actually changes"));
+    assert!(page.contains("What Open Corridor changes"));
+}
+
+// The help page is served, with the script that restarts the nodes and UIs.
+#[tokio::test]
+async fn help_page_is_served() {
+    // A UI with one node, which is never called here.
+    let app = app_with(vec![node("a", "http://127.0.0.1:1")]);
+    // Ask for the page.
+    let resp = app.oneshot(get_req("/help")).await.unwrap();
+    // It is there.
+    assert_eq!(resp.status(), StatusCode::OK);
+    // Read the page as text.
+    let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+    // Turn the bytes into a string.
+    let page = String::from_utf8(bytes.to_vec()).unwrap();
+    // It lists the restart script.
+    assert!(page.contains("bank_nodes_restart.sh"));
 }
 
 // The Network page is served, and holds the container app.js draws into.

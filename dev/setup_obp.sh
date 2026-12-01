@@ -178,7 +178,7 @@ register_scheme() { # register_scheme <json-body> <name>
     | grep -qE '"scheme"|OBP-30515' && echo "  scheme $2 ok" \
     || echo "  scheme $2 — check manually"
 }
-# The three allow-listed global (unprefixed) schemes; country must be INT.
+# The global (unprefixed) schemes; country must be INT.
 register_scheme '{"scheme":"OBP","country":"INT","category":"ACCOUNT",
   "address_pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$","example_address":"rt.bank.b4",
   "description":"OBP bank id or account id, as used in OBP account routings.",
@@ -191,6 +191,11 @@ register_scheme '{"scheme":"BIC","country":"INT","category":"BANK",
   "address_pattern":"^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$","example_address":"NWBKGB2LXXX",
   "description":"ISO 9362 Business Identifier Code, 8 or 11 characters.",
   "downstream_rails":[],"status":"ACTIVE"}' BIC
+# The scheme of a bank's on-chain settlement address, the CARDANO routing on its incoming settlement account.
+register_scheme '{"scheme":"CARDANO","country":"INT","category":"ACCOUNT",
+  "address_pattern":"^addr(_test)?1[a-z0-9]{20,120}$","example_address":"addr_test1vz926zpa0qqc06w8zp6y686zmhpm8v4mnws9guayjha3prqwffehs",
+  "description":"Cardano address, mainnet (addr1) or test network (addr_test1): where a bank receives its settlements.",
+  "downstream_rails":[],"status":"ACTIVE"}' CARDANO
 
 acct() { # acct BANK ACCOUNT CURRENCY LABEL  (owned by the super admin)
   api PUT "/obp/v5.1.0/banks/$1/accounts/$2" \
@@ -241,6 +246,13 @@ for row in "${NODES[@]}"; do
   # The internal net-posting accounts settlePair expects (per-bank, fixed ids):
   acct "$B" "OBP-OUTGOING-SETTLEMENT-ACCOUNT" KES "OC outgoing settlement"
   acct "$B" "OBP-INCOMING-SETTLEMENT-ACCOUNT" KES "OC incoming settlement"
+  # A settlement pays the creditor bank at the CARDANO routing on its incoming settlement account, and
+  # OBP-API refuses to settle without it (OBP-40056). The setup page's Apply sets the same routing.
+  # Update Account replaces the account's whole routing list, and this account has no other routings.
+  grant "$SA_ID" "$B" CanUpdateAccount
+  api PUT "/obp/v5.1.0/management/banks/$B/accounts/OBP-INCOMING-SETTLEMENT-ACCOUNT" \
+    "{\"label\":\"OC incoming settlement\",\"type\":\"OPEN_CORRIDOR\",\"branch_id\":\"\",\"account_routings\":[{\"scheme\":\"CARDANO\",\"address\":\"${ADDR[$S]}\"}]}" \
+    | grep -q "${ADDR[$S]}" && echo "  $B settlement address ok" || echo "  $B settlement address — check"
   echo "== bank $B: node ${S^^} as a Platform App, with its Scopes"
   # A node whose config lists two or more OBP hosts is a hub.
   HUB=""; [ "$(grep -cE '^ *(- )?obp_api:' "$SETUP_DIR/node-$S.yaml")" -gt 1 ] && HUB=hub
