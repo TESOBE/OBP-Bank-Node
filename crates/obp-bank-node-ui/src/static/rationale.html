@@ -22,7 +22,7 @@
   <main>
     <section id="rationale-intro">
       <h2>About this page</h2>
-      <p>This page explains the thinking behind Open Corridor: why it works the way it does, and the questions that came up while designing payments between banks on different OBP hosts. Some of it is built and some is still a design; each section says which. The full design is in OBP-Bank-Node's <code>DOCS/MULTI_HOST_ROUTING.md</code>.</p>
+      <p>This page explains the thinking behind Open Corridor: why it works the way it does, and the questions that came up while designing payments between banks on different OBP hosts. Some is work in progress. The full design is in OBP-Bank-Node's <code>DOCS/MULTI_HOST_ROUTING.md</code>.</p>
       <h3>Terms used on this page</h3>
       <ul class="rationale-list">
         <li><strong>OBP host:</strong> one OBP-API, run by an operator. The banks that join it are its members, and they agree to its rules.</li>
@@ -34,7 +34,7 @@
         <li><strong>Route:</strong> a hub's statement that it can reach a bank on another OBP host.</li>
         <li><strong>Conditional promise:</strong> a planned rule that leg 1 becomes final only once the beneficiary bank has accepted leg 2. It is not built yet.</li>
       </ul>
-      <p>Sections: <a href="#rationale">what Open Corridor changes</a> · <a href="#rationale-hubs">hubs</a> · <a href="#rationale-game-theory">how the network forms</a> · <a href="#rationale-sanctions">sanctions and the choice of route</a> · <a href="#rationale-quiet-hub">when a hub goes quiet</a> · <a href="#rationale-onward-routes">how banks on other hosts appear</a> · <a href="#rationale-ask-first">checking with the beneficiary bank first</a> · <a href="#rationale-stablecoins">where stablecoins fit</a> · <a href="#rationale-ten-years">ten years from now</a></p>
+      <p>Sections: <a href="#rationale">what Open Corridor changes</a> · <a href="#rationale-hubs">hubs</a> · <a href="#rationale-game-theory">how networks might form</a> · <a href="#rationale-sanctions">sanctions and the choice of route</a> · <a href="#rationale-quiet-hub">when a hub goes quiet</a> · <a href="#rationale-onward-routes">how banks on other hosts appear</a> · <a href="#rationale-ask-first">checking with the beneficiary bank first</a> · <a href="#rationale-stablecoins">where stablecoins fit</a> · <a href="#rationale-ten-years">ten years from now</a></p>
     </section>
 
     <section id="rationale">
@@ -60,8 +60,8 @@
     </section>
 
     <section id="rationale-game-theory">
-      <h2>How the network forms</h2>
-      <p>OBP hosts tend to form around a regulator: banks under the same rules join the same host. Hubs appear where a bank is allowed to operate in two of those places.</p>
+      <h2>How networks might form</h2>
+      <p>One possibility is that OBP hosts form around a regulator, with banks under the same rules joining the same host, and hubs appear where a bank is allowed to operate in two of those places.</p>
 
       <h3>Why a bank joins its home host</h3>
       <p>The decision is easy because the host fits its regulator. Same rules, same supervisor, often the same currency. Joining costs little and brings faster payments with banks it already deals with. That makes hosts fairly stable, local groups.</p>
@@ -83,7 +83,7 @@
         <li><strong>It looks like internet routing.</strong> Hosts are like networks that keep their own members. Hubs are like transit providers paid to carry traffic between them. Big hubs may agree to carry each other's traffic without charging (peering). The structure isn't designed; it comes from each party acting in its own interest.</li>
         <li><strong>Regulation can cut links quickly.</strong> A sanctions change or a lost licence removes a hub, and the routes through it go with it. Each host keeps working on its own, so the damage stays between hosts and doesn't spread inside them.</li>
       </ul>
-      <p>The overall shape: tight, stable groups at the regulatory level, and looser, commercially driven links between them that can change. That is why a hub confirms its routes from time to time and they expire, instead of being set up once by an operator: the links between hosts are the part most likely to change.</p>
+      <p>If it goes this way, the overall shape is: tight, stable groups at the regulatory level, and looser, commercially driven links between them that can change. That is why a hub confirms its routes from time to time and they expire, instead of being set up once by an operator: the links between hosts are the part most likely to change.</p>
     </section>
 
     <section id="rationale-sanctions">
