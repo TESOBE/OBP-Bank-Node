@@ -129,7 +129,7 @@ async fn help_page_is_served() {
     // Turn the bytes into a string.
     let page = String::from_utf8(bytes.to_vec()).unwrap();
     // It lists the restart script.
-    assert!(page.contains("bank_nodes_restart.sh"));
+    assert!(page.contains("dev/restart_nodes.sh"));
 }
 
 // The Network page is served, and holds the container app.js draws into.

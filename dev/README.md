@@ -22,41 +22,16 @@ Before running it, read [`../DOCS/TLDR.md`](../DOCS/TLDR.md), then
 
 ## Scripts to control the local stack
 
-The same list is on each UI's help page (for example http://localhost:8091/help). The scripts in `dev/` and `docker/` are in this repository; run them from its root. The others are in the workspace's `commands/_helpers`.
-
-### Start everything
-
-Run one of these in a terminal of your own. Each opens one terminal window per service.
-
-| Script | What it does |
-|---|---|
-| `/srv/work/workspace_2026/commands/_helpers/open_dev_env --oc` | Opens the terminals and Zed windows for the whole local stack. With --oc it also starts Cardano (cardano-node and Ogmios) and the second OBP host B: OBP-API B, its OBP-OIDC, Bank Node C and UI C. |
-| `/srv/work/workspace_2026/commands/_helpers/open_dev_env_terminals_only --oc` | The same, without the Zed windows. |
-| `/srv/work/workspace_2026/commands/_helpers/start_cardano.sh` | Starts cardano-node and Ogmios (preprod) on their own. The chain stays on disk, so a restart takes seconds. Ogmios answers on :1337. |
+Run them from the repository root. The same list is on each UI's help page (for example http://localhost:8091/help). OBP-API, OBP-OIDC, RabbitMQ and cardano-node are started outside this repository.
 
 ### Bank Nodes and UIs
 
-The Bank Node scripts are in OBP-Bank-Node; run them from that folder.
-
 | Script | What it does |
 |---|---|
-| `/srv/work/workspace_2026/commands/_helpers/bank_nodes_restart.sh` | Stops nodes A, B and C and UIs A, B and C, builds once, then starts all six in the background and waits until each answers. Use it after a change to the code or to the UI's pages. Logs: /tmp/obp-bank-node-a.log to -c.log, /tmp/obp-bank-ui-a.log to -c.log. |
+| `dev/restart_nodes.sh` | Stops nodes A, B and C and UIs A, B and C, builds once, then starts all six in the background and waits until each answers. Use it after a change to the code or to the UI's pages. Logs: /tmp/obp-bank-node-a.log to -c.log, /tmp/obp-bank-ui-a.log to -c.log. |
 | `dev/start_node_a.sh, dev/start_node_b.sh, dev/start_node_c.sh` | Start one node in the current terminal: A on :8088, B (the hub, on both OBP hosts) on :8089, C on :8093. Stop it with Ctrl+C. |
 | `dev/start_ui_a.sh, dev/start_ui_b.sh, dev/start_ui_c.sh` | Start one UI in the current terminal: A on :8091, B on :8092, C on :8094. Stop it with Ctrl+C. |
-| `dev/up.sh check` | Checks that what the nodes need is running. dev/up.sh setup waits for OBP-API and RabbitMQ, then runs the setup scripts. |
-
-### OBP host B (localhost:8081)
-
-OBP host A is OBP-API on :8080 with its OBP-OIDC on :9000, both started by open_dev_env.
-
-| Script | What it does |
-|---|---|
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_restart.sh` | Starts OBP-API B on :8081 with the jar OBP-API A was last built into. If B runs an older build, it is restarted, so B always runs the same code as A. Log: /tmp/obp-api-b.log. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_stop.sh` | Stops OBP-API B. A is not touched. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_start.sh` | Starts B's OBP-OIDC on :9001. Start OBP-API B first. Log: /tmp/obp-oidc-b.log. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_stop.sh` | Stops B's OBP-OIDC. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_cardano.sh start|stop` | Starts or stops OBP-API B, its OBP-OIDC and Cardano together, in the right order. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_start.sh portal|api-manager` | Starts Portal B (http://127.0.0.1:5194) or API Manager B (http://127.0.0.1:3013). Stop them with obp_api_b_frontend_stop.sh. Build them first with obp_api_b_frontend_build.sh. |
+| `dev/up.sh` | Starts nodes A and B, their UIs and the CBS stub in the background. dev/up.sh check checks that what they need is running; dev/up.sh setup waits for OBP-API and RabbitMQ, then runs the setup scripts. |
 
 ### Set up (once; safe to run again)
 
@@ -64,14 +39,9 @@ Each of these skips what already exists.
 
 | Script | What it does |
 |---|---|
-| `dev/create_consumers.sh` | Creates the nodes' and UIs' Consumers on OBP host A and writes their logins to dev/local.env. |
+| `dev/create_consumers.sh` | Creates the nodes' and UIs' Consumers on OBP-API and writes their logins to dev/local.env. |
 | `dev/setup_rabbitmq.sh` | Creates each bank's RabbitMQ vhost and user. |
-| `dev/setup_obp.sh` | Sets up the banks on OBP host A: corridor and settlement accounts, routing schemes, each node's view and access, routing policies and settlement addresses. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_setup.sh` | One-off setup for OBP-API B: its database, runtime folder and secrets. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_bank_node_setup.sh` | Sets up Bank C on OBP host B for node C, and gives each bank its settlement address. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_add_bank_b.sh` | Adds Bank B to OBP host B, so Bank B is the hub between the two OBP hosts. |
-| `/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_setup.sh` | Creates the Consumers for Portal B and API Manager B. |
-| `/srv/work/workspace_2026/commands/_helpers/sync_obp_consumers.sh` | Creates the Consumers for the local dev apps and writes their logins to each app's .env. Run it if a UI's setup page says 'Invalid client'. |
+| `dev/setup_obp.sh` | Sets up the banks on OBP-API: corridor and settlement accounts, routing schemes, each node's view and access, routing policies and settlement addresses. |
 
 ### Demo data and checks
 
@@ -80,7 +50,6 @@ Each of these skips what already exists.
 | `dev/run_roundtrip.sh` | Sends one payment from node A and follows it through every stage. |
 | `dev/bump_banks.sh` | Moves the demo to a fresh set of bank ids, so the tables start empty. Nothing is deleted. |
 | `docker/cardano-bootstrap.sh status` | Shows how far cardano-node has synced. The first sync from genesis takes 2 to 4 hours. |
-| `/srv/work/workspace_2026/commands/_helpers/oc_remove_bank_h.sh` | Removes what is left of the old hub bank H. |
 
 ### Ports
 

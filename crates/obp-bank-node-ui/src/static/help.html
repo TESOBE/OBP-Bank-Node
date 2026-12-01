@@ -22,43 +22,17 @@
   <main>
     <section>
       <h2>Scripts to control the local stack</h2>
-      <p>These scripts start, stop and set up the OBP Bank Nodes and the local OBP instances on this laptop. Full paths are given for the scripts in the workspace's <code>commands/_helpers</code>; the ones starting <code>dev/</code> or <code>docker/</code> are in OBP-Bank-Node, so run them from its folder. The same list is in OBP-Bank-Node's <code>dev/README.md</code>.</p>
-    </section>
-
-    <section>
-      <h2>Start everything</h2>
-      <p class="hint">Run one of these in a terminal of your own. Each opens one terminal window per service.</p>
-      <table class="help-table">
-        <tr><th>Script</th><th>What it does</th></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/open_dev_env --oc</td><td>Opens the terminals and Zed windows for the whole local stack. With --oc it also starts Cardano (cardano-node and Ogmios) and the second OBP host B: OBP-API B, its OBP-OIDC, Bank Node C and UI C.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/open_dev_env_terminals_only --oc</td><td>The same, without the Zed windows.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/start_cardano.sh</td><td>Starts cardano-node and Ogmios (preprod) on their own. The chain stays on disk, so a restart takes seconds. Ogmios answers on :1337.</td></tr>
-      </table>
+      <p>These scripts start, stop and set up the Bank Nodes and their UIs for the local demo. They are in this repository; run them from its root. OBP-API, OBP-OIDC, RabbitMQ and cardano-node are started outside it. The same list is in <code>dev/README.md</code>.</p>
     </section>
 
     <section>
       <h2>Bank Nodes and UIs</h2>
-      <p class="hint">The Bank Node scripts are in OBP-Bank-Node; run them from that folder.</p>
       <table class="help-table">
         <tr><th>Script</th><th>What it does</th></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/bank_nodes_restart.sh</td><td>Stops nodes A, B and C and UIs A, B and C, builds once, then starts all six in the background and waits until each answers. Use it after a change to the code or to the UI&#x27;s pages. Logs: /tmp/obp-bank-node-a.log to -c.log, /tmp/obp-bank-ui-a.log to -c.log.</td></tr>
+        <tr><td class="mono">dev/restart_nodes.sh</td><td>Stops nodes A, B and C and UIs A, B and C, builds once, then starts all six in the background and waits until each answers. Use it after a change to the code or to the UI&#x27;s pages. Logs: /tmp/obp-bank-node-a.log to -c.log, /tmp/obp-bank-ui-a.log to -c.log.</td></tr>
         <tr><td class="mono">dev/start_node_a.sh, dev/start_node_b.sh, dev/start_node_c.sh</td><td>Start one node in the current terminal: A on :8088, B (the hub, on both OBP hosts) on :8089, C on :8093. Stop it with Ctrl+C.</td></tr>
         <tr><td class="mono">dev/start_ui_a.sh, dev/start_ui_b.sh, dev/start_ui_c.sh</td><td>Start one UI in the current terminal: A on :8091, B on :8092, C on :8094. Stop it with Ctrl+C.</td></tr>
-        <tr><td class="mono">dev/up.sh check</td><td>Checks that what the nodes need is running. dev/up.sh setup waits for OBP-API and RabbitMQ, then runs the setup scripts.</td></tr>
-      </table>
-    </section>
-
-    <section>
-      <h2>OBP host B (localhost:8081)</h2>
-      <p class="hint">OBP host A is OBP-API on :8080 with its OBP-OIDC on :9000, both started by open_dev_env.</p>
-      <table class="help-table">
-        <tr><th>Script</th><th>What it does</th></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_restart.sh</td><td>Starts OBP-API B on :8081 with the jar OBP-API A was last built into. If B runs an older build, it is restarted, so B always runs the same code as A. Log: /tmp/obp-api-b.log.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_stop.sh</td><td>Stops OBP-API B. A is not touched.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_start.sh</td><td>Starts B&#x27;s OBP-OIDC on :9001. Start OBP-API B first. Log: /tmp/obp-oidc-b.log.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_oidc_stop.sh</td><td>Stops B&#x27;s OBP-OIDC.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_cardano.sh start|stop</td><td>Starts or stops OBP-API B, its OBP-OIDC and Cardano together, in the right order.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_start.sh portal|api-manager</td><td>Starts Portal B (http://127.0.0.1:5194) or API Manager B (http://127.0.0.1:3013). Stop them with obp_api_b_frontend_stop.sh. Build them first with obp_api_b_frontend_build.sh.</td></tr>
+        <tr><td class="mono">dev/up.sh</td><td>Starts nodes A and B, their UIs and the CBS stub in the background. dev/up.sh check checks that what they need is running; dev/up.sh setup waits for OBP-API and RabbitMQ, then runs the setup scripts.</td></tr>
       </table>
     </section>
 
@@ -67,14 +41,9 @@
       <p class="hint">Each of these skips what already exists.</p>
       <table class="help-table">
         <tr><th>Script</th><th>What it does</th></tr>
-        <tr><td class="mono">dev/create_consumers.sh</td><td>Creates the nodes&#x27; and UIs&#x27; Consumers on OBP host A and writes their logins to dev/local.env.</td></tr>
+        <tr><td class="mono">dev/create_consumers.sh</td><td>Creates the nodes&#x27; and UIs&#x27; Consumers on OBP-API and writes their logins to dev/local.env.</td></tr>
         <tr><td class="mono">dev/setup_rabbitmq.sh</td><td>Creates each bank&#x27;s RabbitMQ vhost and user.</td></tr>
-        <tr><td class="mono">dev/setup_obp.sh</td><td>Sets up the banks on OBP host A: corridor and settlement accounts, routing schemes, each node&#x27;s view and access, routing policies and settlement addresses.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_setup.sh</td><td>One-off setup for OBP-API B: its database, runtime folder and secrets.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_bank_node_setup.sh</td><td>Sets up Bank C on OBP host B for node C, and gives each bank its settlement address.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_add_bank_b.sh</td><td>Adds Bank B to OBP host B, so Bank B is the hub between the two OBP hosts.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/obp_api_b_frontend_setup.sh</td><td>Creates the Consumers for Portal B and API Manager B.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/sync_obp_consumers.sh</td><td>Creates the Consumers for the local dev apps and writes their logins to each app&#x27;s .env. Run it if a UI&#x27;s setup page says &#x27;Invalid client&#x27;.</td></tr>
+        <tr><td class="mono">dev/setup_obp.sh</td><td>Sets up the banks on OBP-API: corridor and settlement accounts, routing schemes, each node&#x27;s view and access, routing policies and settlement addresses.</td></tr>
       </table>
     </section>
 
@@ -85,7 +54,6 @@
         <tr><td class="mono">dev/run_roundtrip.sh</td><td>Sends one payment from node A and follows it through every stage.</td></tr>
         <tr><td class="mono">dev/bump_banks.sh</td><td>Moves the demo to a fresh set of bank ids, so the tables start empty. Nothing is deleted.</td></tr>
         <tr><td class="mono">docker/cardano-bootstrap.sh status</td><td>Shows how far cardano-node has synced. The first sync from genesis takes 2 to 4 hours.</td></tr>
-        <tr><td class="mono">/srv/work/workspace_2026/commands/_helpers/oc_remove_bank_h.sh</td><td>Removes what is left of the old hub bank H.</td></tr>
       </table>
     </section>
 
@@ -102,6 +70,7 @@
         <tr><td>CBS stub (the banks&#x27; core banking stand-in)</td><td class="mono">:9009</td></tr>
       </table>
     </section>
+
   </main>
 
   <footer>
