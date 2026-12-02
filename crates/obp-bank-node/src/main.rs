@@ -15,6 +15,8 @@ mod finality;
 mod fx;
 mod incoming;
 mod interface_c;
+// The log cache and Telemetry on their own localhost listener, for a monitor such as Senti.
+mod monitoring;
 mod obp_client;
 // A hub's onward routes, confirmed on each OBP host it is on.
 mod onward_routes;
@@ -66,6 +68,16 @@ struct Config {
     /// A hub's onward routes: how often the node confirms them on each OBP host. Only used when the node is on two or more OBP hosts.
     #[serde(default)]
     onward_routes: OnwardRoutesConfig,
+    /// The log cache and Telemetry endpoints, for a monitor such as Senti. Off unless set. They have no sign-in, so they are served only on a loopback address.
+    #[serde(default)]
+    monitoring: Option<MonitoringConfig>,
+}
+
+/// Where the monitoring endpoints listen (see monitoring.rs).
+#[derive(Debug, Deserialize, Serialize, Clone)]
+struct MonitoringConfig {
+    /// A loopback address and port, such as 127.0.0.1:18088. Any other address is refused at startup.
+    bind: String,
 }
 
 /// How a node on several OBP hosts confirms its onward routes (DOCS/MULTI_HOST_ROUTING.md, section 5).
@@ -124,6 +136,8 @@ impl Default for Config {
             local_secret: None,
             // On, with the default interval; unused on one OBP host.
             onward_routes: OnwardRoutesConfig::default(),
+            // No monitoring endpoints unless the config asks for them.
+            monitoring: None,
         }
     }
 }
@@ -578,14 +592,35 @@ enum BlockchainKind {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Start the uptime clock for the Telemetry.
+    monitoring::start();
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
+        // Each line to standard output, as before, and kept for the monitoring log cache.
+        .with_writer(monitoring::StdoutAndCache)
         .init();
 
     let config = load_config()?;
+    // The monitoring endpoints first, on their own loopback listener, so a wrong address stops the node before it starts work, and the startup itself can be read in the log cache.
+    if let Some(monitoring_config) = &config.monitoring {
+        // Refused unless it is a loopback address.
+        let listener = monitoring::bind(&monitoring_config.bind).await?;
+        // Where they are, for the log.
+        let monitoring_addr = listener.local_addr()?;
+        // Said once at startup.
+        info!(%monitoring_addr, "monitoring endpoints listening (this machine only)");
+        // Served alongside the node.
+        tokio::spawn(async move {
+            // Served until the node stops; a failure is logged, and the node carries on without them.
+            if let Err(e) = axum::serve(listener, monitoring::router()).await {
+                // Said as an error, so it is seen.
+                tracing::error!(error = %e, "monitoring endpoints stopped");
+            }
+        });
+    }
     // The settlement store is opened first: the chain follower resumes from
     // the cursor and payments it keeps (see FollowerStore).
     let settlement_store = SettlementStore::connect(&config.settlement.store_path)
@@ -878,7 +913,8 @@ async fn main() -> anyhow::Result<()> {
         instance_id: uuid::Uuid::new_v4().to_string(),
         started_at: std::time::Instant::now(),
     };
-    let app = build_router(state);
+    // Every request to the node is timed for the Telemetry.
+    let app = build_router(state).layer(axum::middleware::from_fn(monitoring::time_request));
 
     let addr: SocketAddr = config
         .server

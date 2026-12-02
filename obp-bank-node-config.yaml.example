@@ -6,6 +6,12 @@
 server:
   bind: "0.0.0.0:8088"
 
+# The log cache and Telemetry endpoints, for a monitor such as Senti on this machine:
+# GET /monitoring/log-cache/{level} and GET /monitoring/telemetry. They have no sign-in, so
+# they are served on their own listener, on a loopback address only. Leave out to switch off.
+monitoring:
+  bind: "127.0.0.1:18088"
+
 # The OBP hosts the node is on, each with your bank there. A bank on one OBP host has one
 # entry; a hub bank lists several. Each OBP host is named by the host (and port) of its
 # obp_api.base_url.

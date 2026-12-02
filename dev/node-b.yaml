@@ -14,6 +14,12 @@ name: "node-b"
 server:
   bind: "0.0.0.0:8089"
 
+# The log cache and Telemetry endpoints, for a monitor such as Senti on this machine:
+# GET /monitoring/log-cache/{level} and GET /monitoring/telemetry. They have no sign-in, so
+# they are served on their own listener, on a loopback address only. Leave out to switch off.
+monitoring:
+  bind: "127.0.0.1:18089"
+
 # The OBP hosts the node is on, each with the node's bank there. A hub bank lists several.
 hosts:
   # The country of the banks on each OBP host, used in the onward routes this hub states to banks that have no COUNTRY attribute (demo values).
