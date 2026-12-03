@@ -122,6 +122,8 @@ async fn run(
         .with_executor(tokio_executor_trait::Tokio::current())
         .with_reactor(tokio_reactor_trait::Tokio);
 
+    // An amqps:// URI connects over TLS, which must use aws-lc-rs with its post-quantum key exchange.
+    crate::tls::install_crypto_provider();
     let conn = Connection::connect(&config.uri, props)
         .await
         .with_context(|| format!("connecting to RabbitMQ ({})", redact(&config.uri)))?;

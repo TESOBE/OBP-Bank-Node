@@ -40,7 +40,11 @@ axum = "0.7"
 tower-http = { version = "0.5", features = ["trace"] }
 
 # HTTP client (Interface B — OBP API)
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# rustls-tls-webpki-roots-no-provider: reqwest uses the crypto provider tls.rs installs, aws-lc-rs, not ring.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots-no-provider"] }
+# TLS crypto: aws-lc-rs offers the hybrid post-quantum key exchange X25519MLKEM768, and prefer-post-quantum tries it first.
+# ring is still compiled in, because lapin's TLS connector asks for it, so tls.rs installs aws-lc-rs as the process default.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 
 # AMQP / RabbitMQ (Interface C — inbound from OBP API)
 lapin = "2"

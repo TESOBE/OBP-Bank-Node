@@ -89,7 +89,7 @@ fn http() -> &'static reqwest::Client {
     // Holds the client once it is made.
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     // Make the client on first use, with the probe timeout.
-    CLIENT.get_or_init(|| reqwest::Client::builder().timeout(PROBE_TIMEOUT).build().expect("reqwest client"))
+    CLIENT.get_or_init(|| crate::tls::http_client_builder().timeout(PROBE_TIMEOUT).build().expect("reqwest client"))
 }
 
 // `GET /alive`: `true`, touching nothing.

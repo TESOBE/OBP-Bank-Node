@@ -24,6 +24,8 @@ mod outbox;
 mod rest;
 mod routing;
 mod settlement_store;
+// TLS crypto provider: aws-lc-rs, with the post-quantum key exchange.
+mod tls;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -592,6 +594,8 @@ enum BlockchainKind {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Use aws-lc-rs for every TLS connection, HTTPS and AMQPS, before any is made.
+    tls::install_crypto_provider();
     // Start the uptime clock for the Telemetry.
     monitoring::start();
     tracing_subscriber::fmt()

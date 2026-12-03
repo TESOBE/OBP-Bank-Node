@@ -59,7 +59,7 @@ impl AppState {
         if map.len() != node_order.len() {
             anyhow::bail!("node names must be unique");
         }
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(Duration::from_secs(30))
             .build()?;
         Ok(AppState {

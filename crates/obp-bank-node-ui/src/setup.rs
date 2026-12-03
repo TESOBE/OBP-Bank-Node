@@ -50,7 +50,7 @@ struct Inner {
 
 impl SetupState {
     pub fn new(cfg: ObpApiConfig, setup: SetupConfig) -> anyhow::Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(std::time::Duration::from_secs(15))
             .build()?;
         Ok(SetupState(Arc::new(Inner {

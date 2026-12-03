@@ -31,6 +31,8 @@ figment.workspace = true
 axum.workspace = true
 tower-http.workspace = true
 reqwest.workspace = true
+# TLS crypto provider (aws-lc-rs), installed by tls.rs.
+rustls.workspace = true
 
 # routing-scheme address validation
 regex.workspace = true

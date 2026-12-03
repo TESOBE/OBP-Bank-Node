@@ -51,7 +51,7 @@ impl CbsClient {
         bearer: Option<String>,
         timeout_secs: u64,
     ) -> Result<Self, CbsError> {
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(Duration::from_secs(timeout_secs.max(1)))
             .build()
             .map_err(|e| CbsError::Transport(format!("building HTTP client: {e}")))?;

@@ -31,6 +31,8 @@ mod proxy;
 mod setup;
 // The app's own /alive, /health and /status.
 mod status_page;
+// TLS crypto provider: aws-lc-rs, with the post-quantum key exchange.
+mod tls;
 
 #[cfg(test)]
 mod setup_tests;
@@ -252,6 +254,8 @@ fn load_config() -> anyhow::Result<Config> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Use aws-lc-rs for every TLS connection before any is made.
+    tls::install_crypto_provider();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

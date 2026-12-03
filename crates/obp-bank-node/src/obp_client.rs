@@ -151,7 +151,7 @@ pub struct PromiseEvidence<'a> {
 
 impl ObpClient {
     pub fn new(base_url: impl Into<String>, auth: ObpAuth) -> Result<Self, ObpClientError> {
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(Duration::from_secs(30))
             .build()
             .map_err(|e| ObpClientError::Transport(format!("building HTTP client: {e}")))?;

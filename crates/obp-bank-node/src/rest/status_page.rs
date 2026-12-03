@@ -38,7 +38,7 @@ const SYNCED: f64 = 0.999;
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
+        crate::tls::http_client_builder()
             .timeout(PROBE_TIMEOUT)
             .build()
             .expect("reqwest client")

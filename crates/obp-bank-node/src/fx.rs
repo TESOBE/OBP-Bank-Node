@@ -51,7 +51,7 @@ impl CoinGeckoFxSource {
     /// `base_url` is normally `https://api.coingecko.com`; overridable for
     /// tests and for a proxying deployment.
     pub fn new(base_url: impl Into<String>, timeout_secs: u64) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(std::time::Duration::from_secs(timeout_secs.max(1)))
             // CoinGecko's edge rejects UA-less requests with 403.
             .user_agent(concat!("obp-bank-node/", env!("CARGO_PKG_VERSION")))
@@ -242,7 +242,7 @@ impl CrossRateFxSource {
                 "cross-rate FX source needs at least one source per leg".into(),
             ));
         }
-        let http = reqwest::Client::builder()
+        let http = crate::tls::http_client_builder()
             .timeout(std::time::Duration::from_secs(timeout_secs.max(1)))
             .user_agent(concat!("obp-bank-node/", env!("CARGO_PKG_VERSION")))
             .build()
