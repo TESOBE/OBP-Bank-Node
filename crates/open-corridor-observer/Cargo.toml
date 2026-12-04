@@ -1,0 +1,28 @@
+[package]
+name = "open-corridor-observer"
+description = "Shows what anyone can read about Open Corridor from the public chain: no bank keys, no node, no OBP-API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+# What this crate depends on is what it can see: the chain, through obp-blockchain's reader and record format. It has no setting for a wallet key, a Bank Node, RabbitMQ or OBP-API.
+[dependencies]
+obp-blockchain.workspace = true
+tokio.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+figment.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

@@ -72,6 +72,7 @@ corridor-only.
   with bank-held keys. The platform side is implemented in the
   [Open Bank Project API](https://github.com/OpenBankProject/OBP-API)
   (open source since 2011), of which Open Corridor is a part.
+- **What the public can see:** [`crates/open-corridor-observer`](crates/open-corridor-observer) reads every Open Corridor record from the chain with no bank key or node access, and shows what each one reveals and what stays private. Run `cargo run --release -p open-corridor-observer` and open http://127.0.0.1:8097.
 - **Full two-bank round trip:** [`dev/run_roundtrip.sh`](dev/run_roundtrip.sh)
   drives the real stack — two nodes, OBP-API, RabbitMQ, and a real
   `cardano-node` on preprod; only the bank core-banking system is a stub.

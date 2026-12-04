@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Corridor Public Information</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>What anyone can read about Open Corridor</h2>
+      <p class="hint">Every Bank Node writes its records to the public Cardano chain. This page shows what anyone can read from those records, without a bank's keys or access to its systems. Promises and settlements are on separate pages: a promise is a bank's commitment to pay, and a settlement is money actually moving between banks.</p>
+      <p><a href="/help#what-records-show">What each part of a record tells people, and what stays private</a></p>
+      <div class="cards" id="cards"></div>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>startPage('Open Corridor Public Information', renderOverview);</script>
+</body>
+</html>

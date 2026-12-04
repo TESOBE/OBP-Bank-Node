@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Corridor wallets</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>Wallets</h2>
+      <p class="hint">Every wallet that signed or received an Open Corridor record. A wallet is a bank's, but the chain does not say which bank's. "Left after latest record" is what the wallet's latest record left in it, which is close to its balance.</p>
+      <div id="wallets-table"></div>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>startPage('Open Corridor wallets', renderWallets);</script>
+</body>
+</html>

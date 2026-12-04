@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Corridor observer help</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>What this is</h2>
+      <p>The Open Corridor observer shows what anyone can learn about Open Corridor from the public chain. Each Bank Node writes a record to Cardano for each promise, settlement and exception, under transaction metadata label 5198160. The observer reads every block through Ogmios, keeps the records it finds in its own SQLite file, and shows them here.</p>
+      <p>It has no wallet key, no salt and no connection to a Bank Node, RabbitMQ or OBP-API. Its only setting for the outside world is the Ogmios address. So what it shows is what the public can see, and you can run it anywhere to check that for yourself.</p>
+    </section>
+    <section id="what-records-show">
+      <h2>What each record shows anyone</h2>
+      <p class="hint">Anyone can read every record a Bank Node writes to the chain. This is what each part tells someone who has nothing else.</p>
+      <table>
+        <thead><tr><th>Part</th><th>Found on</th><th>What it tells people</th></tr></thead>
+        <tbody>
+          <tr class="public"><td>Sending wallet</td><td>every record</td><td>A wallet is a bank's account on the chain. Each bank uses one wallet for all its records, so anyone can group a bank's records together. The chain does not say which bank owns a wallet. But once someone finds out, they know which records are that bank's.</td></tr>
+          <tr class="public"><td>Block time</td><td>every record</td><td>When the record was added to the chain, to within a few seconds.</td></tr>
+          <tr class="public"><td>Node's own time</td><td>promises, settlement records and exceptions</td><td>The exact moment the bank's node wrote the record, to a billionth of a second. It shows when the bank handled the payment more precisely than the block time does.</td></tr>
+          <tr class="public"><td>Type of record</td><td>every record</td><td>Whether it is a promise, a settlement, an exception or an introduction. Counting them shows how many payments each wallet sends, settles and fails, day by day.</td></tr>
+          <tr class="public"><td>Commitment</td><td>promises, settlement records and exceptions</td><td>A fingerprint of the payment details. On its own it gives nothing away, because it is made from the details and a secret random value, the salt. Someone who is given both can check that they match, on the <a href="/verify">Check a reveal</a> page.</td></tr>
+          <tr class="public"><td>Money left in the wallet</td><td>every record</td><td>Each record sends the rest of the wallet's money back to the wallet. So each record shows roughly how much the wallet holds, and how that changes over time.</td></tr>
+          <tr class="public"><td>Fee</td><td>every record</td><td>What the bank paid to add the record to the chain. It tells little.</td></tr>
+          <tr class="public"><td>Who was paid, and how much</td><td>ADA settlements</td><td>When two banks settle in ADA, the chain shows which wallet paid which, and how much. That amount is the total one bank owed the other after their payments were added up, not any single payment.</td></tr>
+          <tr class="public"><td>Introduction</td><td>introductions</td><td>One bank's wallet paying another bank's wallet the minimum amount, to say which wallet it signs with. Anyone can see that the two wallets set up a relationship, and when. Only a fingerprint of the details is on the chain, so nobody can see which banks they are. A second introduction paid back shows that the other bank accepted.</td></tr>
+          <tr class="public"><td>Settlement reference (idempotency key)</td><td>ADA settlements</td><td>A reference the node adds so that it never pays the same settlement twice. It is shown in full, so it must never name anything private. Today it is a random code.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="hidden" id="what-stays-private">
+      <h2>What stays private</h2>
+      <p class="hint">Nobody can find out the following unless one of the two banks in a payment gives them the details and the salt.</p>
+      <ul class="plain">
+        <li>How much a payment was for, and in what currency.</li>
+        <li>Who paid, who was paid, and their account numbers.</li>
+        <li>Which bank a promise is for. A promise is a payment from a wallet back to itself, so it names no other bank.</li>
+        <li>Which payments a settlement record or an exception is about.</li>
+        <li>Which bank owns which wallet. The chain does not say. But anyone who finds out once, for example from a bank, a demo or a payment they made, can then tell which records are that bank's.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Pages</h2>
+      <ul class="plain">
+        <li><a href="/">Public Information</a>: how many records of each type there are.</li>
+        <li><a href="/promises">Promises</a>: how many promises each wallet made each day, as a chart and a table.</li>
+        <li><a href="/settlements">Settlements</a>: money actually moving between banks in ADA: who paid whom, and how many settlements each wallet paid each day.</li>
+        <li><a href="/records">Records</a>: every record, filtered by kind or wallet. Each opens a page with everything it shows, including its metadata exactly as on the chain.</li>
+        <li><a href="/wallets">Wallets</a>: what the chain shows about each wallet.</li>
+        <li><a href="/verify">Check a reveal</a>: check given details and a salt against a record's commitment.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Settings</h2>
+      <p class="hint">Each has a default. Set them in <code>open-corridor-observer.yaml</code> in the directory it is started from, or as environment variables, for example <code>OBSERVER_LISTEN=0.0.0.0:8097</code>.</p>
+      <table>
+        <thead><tr><th>Setting</th><th>Default</th><th>What it is</th></tr></thead>
+        <tbody>
+          <tr><td><code>listen</code></td><td><code>127.0.0.1:8097</code></td><td>Where these pages are served.</td></tr>
+          <tr><td><code>ogmios_url</code></td><td><code>ws://localhost:1337</code></td><td>The Ogmios in front of a synced cardano-node. Reading needs no key.</td></tr>
+          <tr><td><code>network</code></td><td><code>preprod</code></td><td><code>mainnet</code>, <code>preprod</code> or <code>preview</code>.</td></tr>
+          <tr><td><code>database</code></td><td><code>./open-corridor-observer.db</code></td><td>Its SQLite file. It holds only what is on the chain: delete it to read the chain again from the start block.</td></tr>
+          <tr><td><code>start</code></td><td>the last preprod block before 14 June 2026</td><td>Where to start reading on the first run, as <code>slot</code> and <code>id</code>. Without it, reading starts at the tip.</td></tr>
+          <tr><td><code>explorer_url</code></td><td><code>https://preprod.cardanoscan.io</code></td><td>The block explorer transactions link to.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <h2>How it reads the chain</h2>
+      <p>It uses Ogmios chain-sync, block by block, from where it got to last time, else from <code>start</code>, else from the tip. The first run reads preprod from 14 June 2026, the day the nodes started writing under the Open Corridor label, which takes a while. When the chain rolls back, it forgets the records in the blocks that are gone. The header shows how far it has read.</p>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>startPage('Open Corridor observer help', async () => {}, 0);</script>
+</body>
+</html>

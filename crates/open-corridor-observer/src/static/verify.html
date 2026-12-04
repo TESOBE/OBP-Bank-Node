@@ -1,0 +1,34 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a reveal</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>Check a reveal</h2>
+      <p class="hint">A promise, settlement record or exception is a SHA-256 over a salt and the details, in that order. The two banks in a payment keep both. If one of them gives you the details and the salt, you can check here that they are what the bank committed to on the chain, as the receiving bank's node does. What you type is sent to this observer, which checks it and keeps nothing.</p>
+      <form id="verify-form">
+        <p><label>Transaction id of the record <input id="tx" class="wide" placeholder="the record's Cardano transaction id"></label></p>
+        <p><label>or the commitment itself <input id="commitment" class="wide" placeholder="64 hex characters"></label></p>
+        <p><label>Details, exactly as hashed (the preimage) <textarea id="preimage" placeholder="{…}"></textarea></label></p>
+        <p><label>Salt <input id="salt" class="wide"></label></p>
+        <button type="submit">Check</button>
+      </form>
+      <div id="verify-result"></div>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>setUpVerify(); startPage('Check a reveal', async () => {}, 0);</script>
+</body>
+</html>

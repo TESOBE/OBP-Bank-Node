@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Corridor records</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>Records</h2>
+      <p class="hint">Every Open Corridor record read from the chain, newest first. Pick one to see everything it shows.</p>
+      <form class="filters" id="filters">
+        <label>Kind <select id="kind"></select></label>
+        <label>Wallet <input id="wallet" class="wide" placeholder="addr_test1…"></label>
+        <button type="submit">Show</button>
+      </form>
+      <div id="records-table"></div>
+      <p><button type="button" id="older" style="display:none">Older records</button></p>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>setUpRecordFilters(); startPage('Open Corridor records', () => renderRecords(false));</script>
+</body>
+</html>

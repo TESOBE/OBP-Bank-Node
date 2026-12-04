@@ -4,6 +4,7 @@ members = [
     "crates/obp-bank-node",
     "crates/obp-bank-node-ui",
     "crates/obp-blockchain",
+    "crates/open-corridor-observer",
 ]
 
 [workspace.package]
