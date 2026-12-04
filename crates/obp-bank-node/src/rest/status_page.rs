@@ -139,6 +139,8 @@ pub struct StatusReport {
     pub instance_id: String,
     /// The OBP hosts the node is on, with its bank on each.
     pub hosts: Vec<StatusHost>,
+    // The wallet this node signs with, public on the chain anyway; None on a chain without one.
+    pub wallet: Option<String>,
     pub git_commit: &'static str,
     pub git_branch: &'static str,
     pub git_dirty: bool,
@@ -218,6 +220,8 @@ pub async fn run_checks(state: &BankNodeState) -> StatusReport {
                 bank_id: host_state.bank_id.clone(),
             })
             .collect(),
+        // The node's wallet.
+        wallet: state.chain.wallet_address(),
         git_commit: env!("OBP_BANK_NODE_GIT_COMMIT"),
         git_branch: env!("OBP_BANK_NODE_GIT_BRANCH"),
         git_dirty: env!("OBP_BANK_NODE_GIT_DIRTY") == "true",

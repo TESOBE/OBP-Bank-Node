@@ -265,8 +265,17 @@ struct JsonRpcErrorBody {
 }
 
 fn parse_response(text: &str) -> Result<Value> {
-    let env: JsonRpcEnvelope = serde_json::from_str(text)
-        .map_err(|e| OgmiosError::Protocol(format!("response decode: {e}")))?;
+    // Decode the JSON-RPC envelope.
+    let env: JsonRpcEnvelope = match serde_json::from_str(text) {
+        // The usual case.
+        Ok(env) => env,
+        // Any transaction's metadata can nest deeper than serde_json's limit of 128 levels (some preprod ones do), and the whole block would be refused, again on every reconnect. Read it again with the too-deep values left out.
+        Err(e) if e.to_string().contains("recursion limit") => serde_json::from_str(&cap_depth(text, MAX_JSON_DEPTH))
+            // Say what went wrong if even that fails.
+            .map_err(|e| OgmiosError::Protocol(format!("response decode: {e}")))?,
+        // Anything else is a real decoding problem.
+        Err(e) => return Err(OgmiosError::Protocol(format!("response decode: {e}"))),
+    };
     if let Some(err) = env.error {
         let data = err.data.as_ref().map(|d| {
             let compact = d.to_string();
@@ -292,6 +301,91 @@ fn parse_response(text: &str) -> Result<Value> {
         .ok_or_else(|| OgmiosError::Protocol("response had neither result nor error".into()))
 }
 
+/// How deep a value in an Ogmios response may nest before [`cap_depth`] replaces it with null. Open Corridor records are a few levels deep inside the envelope; this leaves room for any metadata a reader could want, below serde_json's own limit of 128.
+const MAX_JSON_DEPTH: usize = 100;
+
+// Replace every array or object nested deeper than `max_depth` with null, in one pass over the text and without recursion, so no depth of nesting can overflow the stack.
+fn cap_depth(text: &str, max_depth: usize) -> String {
+    // The text with the deep values left out.
+    let mut capped = String::with_capacity(text.len());
+    // How deep the scan is now.
+    let mut depth = 0usize;
+    // Whether the scan is inside a string, where brackets are only text.
+    let mut in_string = false;
+    // Whether the last character in a string was a backslash.
+    let mut escaped = false;
+    // The depth of the too-deep value being left out, if any.
+    let mut skipping_from: Option<usize> = None;
+    // Each character once.
+    for character in text.chars() {
+        // Inside a string: copy it unless it is being left out, and watch for its end.
+        if in_string {
+            // Copy it if this part is kept.
+            if skipping_from.is_none() {
+                // Kept.
+                capped.push(character);
+            }
+            // A backslash escapes the next character; an unescaped quote ends the string.
+            if escaped { escaped = false } else if character == '\\' { escaped = true } else if character == '"' { in_string = false }
+            // Next character.
+            continue;
+        }
+        // Outside strings, brackets change the depth.
+        match character {
+            // A string starts.
+            '"' => {
+                // Brackets inside it do not count.
+                in_string = true;
+                // Copy the quote if this part is kept.
+                if skipping_from.is_none() {
+                    // Kept.
+                    capped.push(character);
+                }
+            }
+            // An array or object opens.
+            '[' | '{' => {
+                // One level deeper.
+                depth += 1;
+                // Already leaving out a deeper value: carry on leaving out.
+                if skipping_from.is_some() {
+                    // Nothing to copy.
+                } else if depth > max_depth {
+                    // Too deep: leave this value out, and put null in its place.
+                    skipping_from = Some(depth);
+                    // The placeholder.
+                    capped.push_str("null");
+                } else {
+                    // Kept.
+                    capped.push(character);
+                }
+            }
+            // An array or object closes.
+            ']' | '}' => {
+                // The value being left out ends here.
+                if skipping_from == Some(depth) {
+                    // Copy again from the next character.
+                    skipping_from = None;
+                } else if skipping_from.is_none() {
+                    // Kept.
+                    capped.push(character);
+                }
+                // One level up.
+                depth = depth.saturating_sub(1);
+            }
+            // Anything else is copied if this part is kept.
+            _ => {
+                // Copy it if kept.
+                if skipping_from.is_none() {
+                    // Kept.
+                    capped.push(character);
+                }
+            }
+        }
+    }
+    // The capped text.
+    capped
+}
+
 fn short_kind(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
@@ -315,6 +409,45 @@ pub struct ChainPoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A block with a transaction nested far deeper than serde_json's limit is still read, with the deep part left out and the rest kept.
+    #[test]
+    fn parse_deeply_nested_response() {
+        // 20,000 levels of nested arrays, deeper than any 16 KB transaction can carry, with brackets inside a string next to them.
+        let deep = format!("{}{}", "[".repeat(20_000), "]".repeat(20_000));
+        // A response holding the deep value and an ordinary one.
+        let text = format!(r#"{{"jsonrpc":"2.0","result":{{"deep":{deep},"label":"a [ {{ string","kept":{{"schema":"obp.promise.v1"}}}}}}"#);
+        // It decodes.
+        let result = parse_response(&text).expect("a deep block is still read");
+        // The ordinary value is kept, string and all.
+        assert_eq!(result["kept"]["schema"], "obp.promise.v1");
+        // The string with brackets in it is kept as it was.
+        assert_eq!(result["label"], "a [ { string");
+        // The deep value is cut off at the limit with null.
+        let mut value = &result["deep"];
+        // Walk down until the placeholder.
+        let mut levels = 0;
+        // Each level is a one-element array.
+        while let Some(inner) = value.get(0) {
+            // One level further down.
+            value = inner;
+            // Count it.
+            levels += 1;
+        }
+        // The innermost kept array holds null, within the depth limit.
+        assert!(value.is_null());
+        // And the cut came before the limit.
+        assert!(levels < MAX_JSON_DEPTH);
+    }
+
+    // Text with no deep values is left exactly as it was.
+    #[test]
+    fn cap_depth_leaves_shallow_text_alone() {
+        // A response with escaped quotes and brackets in strings.
+        let text = r#"{"a":[1,{"b":"x \" ] }"}],"c":null}"#;
+        // Unchanged.
+        assert_eq!(cap_depth(text, MAX_JSON_DEPTH), text);
+    }
 
     #[test]
     fn parse_success_response() {

@@ -6,13 +6,15 @@
 //!
 //! Writes deterministic SHA-256-derived tx IDs and records every call.
 
+// Records put in by tests, by transaction id.
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    BlockchainBackend, ConfirmationStatus, ExceptionRecord, PromiseRecord, Result,
+    BlockchainBackend, ConfirmationStatus, ExceptionRecord, OnChainRecord, PromiseRecord, Result,
     SettlementRecord, TxReference,
 };
 
@@ -20,7 +22,14 @@ use crate::{
 pub struct MockBackend {
     writes: Mutex<Vec<TxReference>>,
     kinds: Mutex<Vec<&'static str>>,
+    // Records find_record answers with, keyed by lowercase transaction id.
+    records: Mutex<HashMap<String, OnChainRecord>>,
+    // Introductions written, as (paid to, commitment).
+    introductions: Mutex<Vec<(String, String)>>,
 }
+
+// The mock node's own wallet address.
+pub const MOCK_WALLET: &str = "addr_test1mock_wallet";
 
 impl MockBackend {
     pub fn new() -> Self {
@@ -36,6 +45,18 @@ impl MockBackend {
     /// `exception`.
     pub fn written_kinds(&self) -> Vec<&'static str> {
         self.kinds.lock().expect("mock backend mutex poisoned").clone()
+    }
+
+    // Make find_record answer with this record for this transaction. Test-only helper: a real chain is read, not filled in.
+    pub fn put_record(&self, tx_id: &str, record: OnChainRecord) {
+        // Keyed by lowercase id, as chain ids compare.
+        self.records.lock().expect("mutex poisoned").insert(tx_id.to_lowercase(), record);
+    }
+
+    // Every introduction written so far, as (paid to, commitment). Test-only helper.
+    pub fn written_introductions(&self) -> Vec<(String, String)> {
+        // A copy.
+        self.introductions.lock().expect("mutex poisoned").clone()
     }
 
     fn record(&self, kind: &'static str, r: &TxReference) {
@@ -78,6 +99,40 @@ impl BlockchainBackend for MockBackend {
 
     async fn confirm(&self, _r: &TxReference) -> Result<ConfirmationStatus> {
         Ok(ConfirmationStatus::Confirmed { depth: 1 })
+    }
+
+    // Records the introduction and returns a deterministic transaction id.
+    async fn write_introduction(&self, to_address: &str, commitment: &str) -> Result<TxReference> {
+        // An id from the commitment.
+        let r = make_ref("introduction", commitment);
+        // Kept like any write.
+        self.record("introduction", &r);
+        // And as an introduction.
+        self.introductions.lock().expect("mutex poisoned").push((to_address.to_string(), commitment.to_string()));
+        // The reference.
+        Ok(r)
+    }
+
+    // The mock wallet.
+    fn wallet_address(&self) -> Option<String> {
+        // Always the same.
+        Some(MOCK_WALLET.to_string())
+    }
+
+    // The put-in records of this schema paid to the mock wallet.
+    async fn records_paid_to_me(&self, schema: &str) -> Result<Vec<(String, OnChainRecord)>> {
+        // Filter the put-in records.
+        let mut found: Vec<(String, OnChainRecord)> = self.records.lock().expect("mutex poisoned").iter().filter(|(_, record)| record.schema == schema && record.paid_to == MOCK_WALLET).map(|(tx_id, record)| (tx_id.clone(), record.clone())).collect();
+        // In a stable order.
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        // The list.
+        Ok(found)
+    }
+
+    // Only records a test put in: a mock chain has nobody else's records.
+    async fn find_record(&self, tx_id: &str) -> Result<Option<OnChainRecord>> {
+        // Look it up by lowercase id.
+        Ok(self.records.lock().expect("mutex poisoned").get(&tx_id.to_lowercase()).cloned())
     }
 }
 

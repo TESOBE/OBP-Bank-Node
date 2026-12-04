@@ -22,6 +22,8 @@ use crate::routing::RoutingRegistry;
 use crate::settlement_store::SettlementStore;
 
 pub mod handlers;
+// Introductions between banks, on the chain.
+pub mod introductions;
 pub mod status_page;
 pub mod types;
 
@@ -76,6 +78,8 @@ pub struct BankNodeState {
     pub settlements: SettlementStore,
     pub evidence: EvidenceStore,
     pub blockchain_label: &'static str,
+    // The chain, for writing and accepting introductions.
+    pub chain: Arc<dyn obp_blockchain::BlockchainBackend>,
     /// The OBP hosts the node is on, in config order.
     pub hosts: Arc<Vec<HostState>>,
     /// Depth at which this node's finality watcher promotes settlements to FINAL — surfaced on the settlement read endpoints.
@@ -120,6 +124,10 @@ pub fn build_router(state: BankNodeState) -> Router {
         .route(&format!("{BANK}/incoming-settlements"), get(list_incoming_settlements))
         // Credits this bank received.
         .route(&format!("{BANK}/evidence"), get(list_evidence))
+        // Introduce this bank to another bank's wallet, and list introductions sent and received.
+        .route(&format!("{BANK}/introductions"), post(introductions::introduce).get(introductions::list))
+        // Accept an introduction received from another bank, and send one back.
+        .route(&format!("{BANK}/introductions/:tx_id/accept"), post(introductions::accept))
         // One received credit.
         .route(&format!("{BANK}/evidence/:transaction_request_id"), get(get_evidence))
         // The node itself, across its OBP hosts.

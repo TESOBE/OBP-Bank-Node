@@ -16,7 +16,7 @@ use std::sync::Arc;
 use obp_blockchain::settlement::{
     PartyRef, SettlementBackend, SettlementInstruction as BcSettlement,
 };
-use obp_blockchain::{BlockchainError, PromiseRecord};
+use obp_blockchain::{BlockchainBackend, BlockchainError, PromiseRecord};
 use tracing::{info, warn};
 
 use super::types::*;
@@ -84,6 +84,17 @@ pub struct Router {
     settlement: Option<SettlementService>,
     /// The node's OBP hosts, for carrying a payment on to a bank on another of them. Empty unless set with `with_forward_targets`.
     forward_targets: ForwardTargets,
+    // How to check a promise on the chain before crediting. None (the mock chain, and tests that do not check) credits on the message's evidence alone.
+    promise_check: Option<PromiseCheck>,
+}
+
+// What the router needs to check a promise on the chain.
+#[derive(Clone)]
+pub struct PromiseCheck {
+    // The chain, as this node reads it.
+    pub chain: Arc<dyn BlockchainBackend>,
+    // How deep a promise must be before it is relied on: the node's finality depth.
+    pub finality_depth: u32,
 }
 
 impl Router {
@@ -107,7 +118,92 @@ impl Router {
             settlement,
             // No other OBP hosts until main sets them.
             forward_targets: Arc::new(std::sync::OnceLock::new()),
+            // No chain check until main sets one.
+            promise_check: None,
         }
+    }
+
+    // Check every promise on the chain before crediting.
+    pub fn with_promise_check(mut self, promise_check: PromiseCheck) -> Self {
+        // Keep it.
+        self.promise_check = Some(promise_check);
+        // The router, now checking.
+        self
+    }
+
+    // Before a customer is credited: the promise must be on the chain, deep enough, carry the commitment in the message, and be signed by the wallet the sending bank published, which must be the one remembered for it. The message alone is not trusted. Err is the reply to send instead of crediting.
+    async fn check_promise_on_chain(&self, correlation_id: &str, cn: &CreditNotification) -> Result<(), ReplyEnvelope> {
+        // Nothing to do without a chain to check (the mock chain).
+        let Some(check) = &self.promise_check else { return Ok(()) };
+        // Everything the check needs must be in the message.
+        let (Some(commitment), Some(promise_id)) = (cn.promise_commitment.as_deref(), cn.promise_id.as_deref()) else {
+            // Say what is missing.
+            warn!(transaction_request_id = %cn.transaction_request_id, "credit_notification: no promise evidence or promise id to check on the chain — not credited");
+            // Resending the same message cannot help.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::BAD_MESSAGE, "a credit is made only for a promise that can be checked on the chain: promise_commitment and promise_id are required"));
+        };
+        // The sending bank, and the wallet it published.
+        let (signer_bank_id, published) = (cn.promise_signer_bank_id.as_str(), cn.promise_signer_address.as_str());
+        // The wallet remembered for this bank, if any.
+        let remembered = match self.evidence.promise_signer(signer_bank_id).await {
+            // Read.
+            Ok(remembered) => remembered,
+            // A local problem: try again later.
+            Err(e) => return Err(ReplyEnvelope::error(correlation_id, error_code::PLATFORM, format!("reading the remembered signer failed: {e}"))),
+        };
+        // A different published wallet than the remembered one is exactly what a takeover would look like: refuse until an operator accepts it.
+        if let Some(remembered) = remembered.as_deref().filter(|remembered| *remembered != published) {
+            // Loud, for the operator.
+            tracing::error!(bank_id = %signer_bank_id, %remembered, %published, transaction_request_id = %cn.transaction_request_id, "credit_notification: the sending bank's published wallet has changed — not credited. If the change is genuine, delete its row from promise_signers in the evidence database, and OBP-API's next resend will remember the new wallet");
+            // Parked for the operator.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::PROMISE_SIGNER_CHANGED, format!("bank {signer_bank_id} published wallet {published}, but this node remembers {remembered} for it")));
+        }
+        // The promise as the chain has it.
+        let found = match check.chain.find_record(promise_id).await {
+            // Read.
+            Ok(found) => found,
+            // The chain cannot be read now: try again later.
+            Err(e) => return Err(ReplyEnvelope::error(correlation_id, error_code::PROMISE_NOT_CONFIRMED, format!("the chain could not be read: {e}"))),
+        };
+        // Not there yet (or rolled back): try again later.
+        let Some(record) = found else {
+            // Worth a line: OBP-API will resend.
+            info!(transaction_request_id = %cn.transaction_request_id, %promise_id, "credit_notification: promise not seen on the chain yet — OBP-API will resend");
+            // Transient.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::PROMISE_NOT_CONFIRMED, format!("promise {promise_id} is not on the chain yet")));
+        };
+        // On the chain, but not deep enough to rely on yet.
+        if record.depth < check.finality_depth {
+            // Transient.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::PROMISE_NOT_CONFIRMED, format!("promise {promise_id} is {} of {} blocks deep", record.depth, check.finality_depth)));
+        }
+        // The transaction must be a promise carrying the commitment in the message.
+        if record.schema != PromiseRecord::SCHEMA_V1 || !record.commitment.eq_ignore_ascii_case(commitment) {
+            // Loud: the message and the chain disagree.
+            warn!(transaction_request_id = %cn.transaction_request_id, %promise_id, schema = %record.schema, "credit_notification: the promise on the chain does not carry this commitment — not credited");
+            // Permanent.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::COMMITMENT_MISMATCH, format!("transaction {promise_id} on the chain is not a promise with this commitment")));
+        }
+        // It must be signed by the sending bank's published wallet.
+        if record.signer_address != published {
+            // Loud: someone else wrote it.
+            tracing::error!(transaction_request_id = %cn.transaction_request_id, %promise_id, bank_id = %signer_bank_id, signer = %record.signer_address, %published, "credit_notification: the promise was not signed by the sending bank's published wallet — not credited");
+            // Permanent.
+            return Err(ReplyEnvelope::error(correlation_id, error_code::PROMISE_SIGNER_MISMATCH, format!("promise {promise_id} was signed by {}, not by bank {signer_bank_id}'s wallet {published}", record.signer_address)));
+        }
+        // Remember this bank's wallet the first time one of its promises checks out.
+        if remembered.is_none() {
+            // A local problem here only means the next promise remembers it.
+            if let Err(e) = self.evidence.remember_promise_signer(signer_bank_id, published).await {
+                // Logged.
+                warn!(bank_id = %signer_bank_id, error = %e, "credit_notification: remembering the signer failed");
+            } else {
+                // Worth a line: from now on a different wallet is refused.
+                info!(bank_id = %signer_bank_id, address = %published, "credit_notification: remembered the sending bank's wallet");
+            }
+        }
+        // Checked.
+        Ok(())
     }
 
     /// Give the router the node's OBP hosts, so it can carry a payment on to a bank on another of them.
@@ -227,6 +323,12 @@ impl Router {
                 error_code::COMMITMENT_MISMATCH,
                 "promise commitment does not match the revealed salt and preimage",
             );
+        }
+
+        // The promise must check out on the chain before anything is credited or carried on.
+        if let Err(reply) = self.check_promise_on_chain(correlation_id, &cn).await {
+            // Not credited.
+            return reply;
         }
 
         // OBP-API chose this bank as the hub for a payment to a bank on another OBP host: carry it on instead of crediting a customer.
@@ -1325,6 +1427,8 @@ mod tests {
         let commitment = PromiseRecord::compute_commitment(preimage.as_bytes(), salt.as_bytes());
         let body = serde_json::json!({
             "transaction_request_id": "tr-1",
+            // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+            "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
             "value": { "currency": "KES", "amount": "1500.00" },
             "originator": { "name": "Acme Coffee Ltd" },
             "beneficiary": {
@@ -1513,6 +1617,152 @@ mod tests {
         );
     }
 
+    // The sending bank's published wallet in the promise-check tests.
+    const BANK_A_WALLET: &str = "addr_test1bank_a";
+
+    // A router that checks promises on a mock chain, and that chain to put records on.
+    async fn checking_router(cbs_url: &str) -> (Router, Arc<obp_blockchain::mock::MockBackend>) {
+        // The mock chain.
+        let chain = Arc::new(obp_blockchain::mock::MockBackend::new());
+        // A router as in the other tests, checking against it at depth 2.
+        let r = router_with_cbs(cbs_url).await.with_promise_check(PromiseCheck { chain: chain.clone(), finality_depth: 2 });
+        // Both.
+        (r, chain)
+    }
+
+    // The valid credit notification, naming bank A and the wallet it published.
+    fn credit_with_signer(published: &str) -> (String, String) {
+        // The valid body.
+        let (body, id) = credit_with_valid_commitment();
+        // As JSON.
+        let mut json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        // The bank that wrote the promise.
+        json["promise_signer_bank_id"] = "rt.bank.a".into();
+        // The wallet it published.
+        json["promise_signer_address"] = published.into();
+        // Back to text.
+        (json.to_string(), id)
+    }
+
+    // The record the chain holds for the valid promise, signed by this wallet, at this depth.
+    fn promise_on_chain(signer: &str, depth: u32) -> obp_blockchain::OnChainRecord {
+        // The commitment in the valid body.
+        let (body, _) = credit_with_valid_commitment();
+        // Read it back.
+        let commitment = serde_json::from_str::<serde_json::Value>(&body).unwrap()["promise_commitment"].as_str().unwrap().to_string();
+        // The record.
+        obp_blockchain::OnChainRecord { schema: PromiseRecord::SCHEMA_V1.into(), commitment, signer_address: signer.into(), depth, paid_to: signer.into() }
+    }
+
+    // A promise is credited only once it is on the chain and deep enough; until then OBP-API is asked to resend.
+    #[tokio::test]
+    async fn a_promise_is_credited_only_once_deep_enough_on_the_chain() {
+        // Count the CBS calls.
+        let counter = Arc::new(AtomicUsize::new(0));
+        // A CBS that accepts.
+        let cbs_url = cbs_stub_counting(counter.clone()).await;
+        // A checking router.
+        let (r, chain) = checking_router(&cbs_url).await;
+        // The notification.
+        let (body, _) = credit_with_signer(BANK_A_WALLET);
+        // Not on the chain yet.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c1", body.as_bytes()).await;
+        // Resend later.
+        assert_eq!(reply.status.error_code, error_code::PROMISE_NOT_CONFIRMED);
+        // On the chain, one block deep.
+        chain.put_record("cardano-tx-abc", promise_on_chain(BANK_A_WALLET, 1));
+        // Asked again.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c2", body.as_bytes()).await;
+        // Still too shallow.
+        assert_eq!(reply.status.error_code, error_code::PROMISE_NOT_CONFIRMED);
+        // Nothing credited so far.
+        assert_eq!(counter.load(Ordering::SeqCst), 0);
+        // Two blocks deep.
+        chain.put_record("cardano-tx-abc", promise_on_chain(BANK_A_WALLET, 2));
+        // Asked again.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c3", body.as_bytes()).await;
+        // Credited.
+        assert!(reply.is_ok(), "expected ok, got {:?}", reply.status);
+        // Once.
+        assert_eq!(counter.load(Ordering::SeqCst), 1);
+        // And bank A's wallet is remembered.
+        assert_eq!(r.evidence.promise_signer("rt.bank.a").await.unwrap().as_deref(), Some(BANK_A_WALLET));
+    }
+
+    // A promise signed by a wallet other than the one the sending bank published is not credited.
+    #[tokio::test]
+    async fn a_promise_signed_by_another_wallet_is_not_credited() {
+        // A CBS that must not be called.
+        let (r, chain) = checking_router("http://127.0.0.1:1/credit").await;
+        // Someone else signed it.
+        chain.put_record("cardano-tx-abc", promise_on_chain("addr_test1someone_else", 3));
+        // The notification says bank A.
+        let (body, _) = credit_with_signer(BANK_A_WALLET);
+        // Refused for an operator.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c4", body.as_bytes()).await;
+        // As a signer mismatch.
+        assert_eq!(reply.status.error_code, error_code::PROMISE_SIGNER_MISMATCH);
+        // Nothing remembered.
+        assert_eq!(r.evidence.promise_signer("rt.bank.a").await.unwrap(), None);
+    }
+
+    // A transaction carrying a different commitment than the message is not credited.
+    #[tokio::test]
+    async fn a_promise_with_another_commitment_on_the_chain_is_not_credited() {
+        // A CBS that must not be called.
+        let (r, chain) = checking_router("http://127.0.0.1:1/credit").await;
+        // The chain's record, with a different commitment.
+        let mut record = promise_on_chain(BANK_A_WALLET, 3);
+        // Changed.
+        record.commitment = "00".repeat(32);
+        // On the chain.
+        chain.put_record("cardano-tx-abc", record);
+        // The notification.
+        let (body, _) = credit_with_signer(BANK_A_WALLET);
+        // Refused.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c5", body.as_bytes()).await;
+        // As a commitment mismatch.
+        assert_eq!(reply.status.error_code, error_code::COMMITMENT_MISMATCH);
+    }
+
+    // Once a bank's wallet is remembered, a different published wallet is refused, even with a promise it signed.
+    #[tokio::test]
+    async fn a_changed_published_wallet_is_refused_until_an_operator_accepts_it() {
+        // A CBS that must not be called.
+        let (r, chain) = checking_router("http://127.0.0.1:1/credit").await;
+        // Bank A's wallet, remembered from an earlier promise.
+        r.evidence.remember_promise_signer("rt.bank.a", BANK_A_WALLET).await.unwrap();
+        // A promise signed by a new wallet.
+        chain.put_record("cardano-tx-abc", promise_on_chain("addr_test1new_wallet", 3));
+        // Which OBP-API now says is bank A's.
+        let (body, _) = credit_with_signer("addr_test1new_wallet");
+        // Refused.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c6", body.as_bytes()).await;
+        // As a changed signer.
+        assert_eq!(reply.status.error_code, error_code::PROMISE_SIGNER_CHANGED);
+        // The remembered wallet is unchanged.
+        assert_eq!(r.evidence.promise_signer("rt.bank.a").await.unwrap().as_deref(), Some(BANK_A_WALLET));
+    }
+
+    // A notification without the signer fields is a bad message, and nothing is credited.
+    #[tokio::test]
+    async fn a_checking_node_does_not_credit_without_a_signer() {
+        // A CBS that must not be called.
+        let (r, _) = checking_router("http://127.0.0.1:1/credit").await;
+        // The valid body, as JSON.
+        let mut json: serde_json::Value = serde_json::from_str(&credit_with_valid_commitment().0).unwrap();
+        // Without the signing bank.
+        json.as_object_mut().unwrap().remove("promise_signer_bank_id");
+        // Or its wallet.
+        json.as_object_mut().unwrap().remove("promise_signer_address");
+        // Back to text.
+        let body = json.to_string();
+        // Refused.
+        let reply = r.handle(message_id::CREDIT_NOTIFICATION, "corr-c7", body.as_bytes()).await;
+        // As a bad message.
+        assert_eq!(reply.status.error_code, error_code::BAD_MESSAGE);
+    }
+
     #[tokio::test]
     async fn tampered_commitment_is_rejected_and_not_credited() {
         // CBS at a refused port: if it were called the reply would be a delivery
@@ -1521,6 +1771,8 @@ mod tests {
         let preimage = r#"{"amount":"1500.00"}"#;
         let body = serde_json::json!({
             "transaction_request_id": "tr-bad",
+            // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+            "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
             "value": { "currency": "KES", "amount": "1500.00" },
             "promise_commitment": "deadbeef",   // does not match
             "promise_salt": "abcd",
@@ -1546,6 +1798,8 @@ mod tests {
         let r = router_with_cbs(&cbs_url).await;
         let body = serde_json::json!({
             "transaction_request_id": "tr-plain",
+            // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+            "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
             "value": { "currency": "KES", "amount": "1500.00" },
         })
         .to_string();
@@ -1645,6 +1899,8 @@ mod tests {
         let commitment = PromiseRecord::compute_commitment(preimage.as_bytes(), salt.as_bytes());
         let mut body = serde_json::json!({
             "transaction_request_id": "tr-orig-9",
+            // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+            "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
             "value": {"currency": "KES", "amount": "250.00"},
             "originator": {"name": "Alice Sender"},
             "beneficiary": {
@@ -1757,6 +2013,8 @@ mod tests {
         // The credit notification.
         let mut body = serde_json::json!({
             "transaction_request_id": "tr-leg-1",
+            // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+            "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
             "value": {"currency": "KES", "amount": "300.00"},
             "originator": {"name": "Alice Sender"},
             "beneficiary": {"name": "Cara Customer", "account_routing": {"scheme": "ACCOUNT_NUMBER", "address": "c-123"}},

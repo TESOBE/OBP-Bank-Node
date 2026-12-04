@@ -82,6 +82,10 @@ struct FollowerState {
     /// Payments to a watched address seen since the follower started, keyed by
     /// lowercase tx id.
     payments: HashMap<String, Payment>,
+    // Every Open Corridor record seen (any wallet's), keyed by lowercase tx id, so a receiving bank can check a sending bank's promise.
+    records: HashMap<String, StoredRecord>,
+    // Records added by the last forward step, for the store to keep.
+    new_records: Vec<StoredRecord>,
 }
 
 /// Lovelace one transaction paid to one watched address, and where.
@@ -112,12 +116,33 @@ pub struct StoredPayment {
     pub slot: u64,
 }
 
+// An Open Corridor record as a store keeps it: what one transaction wrote under the Open Corridor label, the key that signed it, and the block it was seen in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredRecord {
+    // Lowercase transaction id.
+    pub tx_id: String,
+    // The schema tag, e.g. obp.promise.v1.
+    pub schema: String,
+    // The commitment (hex), empty when there is none.
+    pub commitment: String,
+    // The first signer's public key (hex), empty when there is none.
+    pub signer_key: String,
+    // The address the transaction's first output pays, empty when there is none.
+    pub paid_to: String,
+    // The block's height.
+    pub height: u64,
+    // The block's slot.
+    pub slot: u64,
+}
+
 /// What a store hands back at start-up.
 #[derive(Debug, Clone, Default)]
 pub struct FollowerSnapshot {
     /// Oldest first, as the follower processed them.
     pub points: Vec<StoredPoint>,
     pub payments: Vec<StoredPayment>,
+    // The Open Corridor records seen so far.
+    pub records: Vec<StoredRecord>,
 }
 
 /// Durable memory for the follower: the points it last processed and the
@@ -133,6 +158,10 @@ pub trait FollowerStore: Send + Sync {
     async fn save_payment(&self, payment: &StoredPayment) -> crate::Result<()>;
     /// A rollback: drop payments seen after `slot` (`None` = all of them).
     async fn drop_payments_after(&self, slot: Option<u64>) -> crate::Result<()>;
+    // Insert or replace the Open Corridor record for `record.tx_id`.
+    async fn save_record(&self, record: &StoredRecord) -> crate::Result<()>;
+    // A rollback: drop records seen after `slot` (None = all of them).
+    async fn drop_records_after(&self, slot: Option<u64>) -> crate::Result<()>;
 }
 
 
@@ -154,6 +183,8 @@ struct BlockSummary {
     tx_ids: Vec<String>,
     /// Every output of every tx: (tx id, address, lovelace).
     outputs: Vec<(String, String, u64)>,
+    // Every Open Corridor record in the block, with this block's height and slot.
+    records: Vec<StoredRecord>,
 }
 
 impl FollowerState {
@@ -227,6 +258,13 @@ impl FollowerState {
                 *w = Watch::Included { height: block.height, slot: block.slot };
             }
         }
+        // Keep the block's Open Corridor records, and note them for the store.
+        for record in block.records {
+            // Keyed by lowercase id.
+            self.records.insert(record.tx_id.clone(), record.clone());
+            // For the store.
+            self.new_records.push(record);
+        }
         self.recent_points.push_back(Point { slot: block.slot, id: block.id });
         while self.recent_points.len() > RECENT_POINTS_CAP {
             self.recent_points.pop_front();
@@ -264,6 +302,8 @@ impl FollowerState {
             .retain(|p| rollback_slot.is_some_and(|cut| p.slot <= cut));
         self.payments
             .retain(|_, p| rollback_slot.is_some_and(|cut| p.slot <= cut));
+        // Records in blocks that are no longer on the chain are forgotten too.
+        self.records.retain(|_, r| rollback_slot.is_some_and(|cut| r.slot <= cut));
         if tip_height.is_some() {
             self.tip_height = tip_height;
         }
@@ -293,6 +333,32 @@ impl FollowerState {
             lovelace: p.lovelace,
             depth: (tip - p.height + 1).min(u32::MAX as u64) as u32,
         })
+    }
+
+    // The Open Corridor record in `tx_id` and its depth, if it was seen on the current chain.
+    fn record(&self, tx_id: &str) -> Option<(StoredRecord, u32)> {
+        // The record, by lowercase id.
+        let record = self.records.get(&tx_id.to_lowercase())?;
+        // The tip, at least as high as the record's block.
+        let tip = self.tip_height.unwrap_or(record.height).max(record.height);
+        // Depth counts the record's own block.
+        Some((record.clone(), (tip - record.height + 1).min(u32::MAX as u64) as u32))
+    }
+
+    // Every record of this schema paying `address`, with its depth, oldest first.
+    fn records_paid_to(&self, address: &str, schema: &str) -> Vec<(StoredRecord, u32)> {
+        // The matching records.
+        let mut found: Vec<(StoredRecord, u32)> = self.records.values().filter(|record| record.paid_to == address && record.schema == schema).filter_map(|record| self.record(&record.tx_id)).collect();
+        // Oldest first.
+        found.sort_by_key(|(record, _)| record.slot);
+        // The list.
+        found
+    }
+
+    // The records added since the last call, for the store.
+    fn take_new_records(&mut self) -> Vec<StoredRecord> {
+        // Hand them over and start again.
+        std::mem::take(&mut self.new_records)
     }
 
     /// Intersection candidates for (re)connect: recent points newest-first.
@@ -331,6 +397,8 @@ impl ChainFollower {
                     "chain follower resuming from its store"
                 );
                 state.seed(snapshot.points, snapshot.payments);
+                // The records seen before, keyed by lowercase id.
+                state.records = snapshot.records.into_iter().map(|record| (record.tx_id.to_lowercase(), record)).collect();
             }
             Err(e) => warn!(error = %e, "chain follower store unreadable; starting at the tip"),
         }
@@ -365,6 +433,18 @@ impl ChainFollower {
     /// `None` if the follower has not seen it since it started.
     pub fn payment(&self, tx_id: &str, address: &str) -> Option<IncomingPayment> {
         self.lock().payment(tx_id, address)
+    }
+
+    // Every Open Corridor record of this schema paying `address`, with its depth, oldest first.
+    pub fn records_paid_to(&self, address: &str, schema: &str) -> Vec<(StoredRecord, u32)> {
+        // Ask the state.
+        self.lock().records_paid_to(address, schema)
+    }
+
+    // The Open Corridor record in `tx_id` and how deep it is; None if the follower has not seen it on the current chain (not there yet, rolled back, or before its store began).
+    pub fn record(&self, tx_id: &str) -> Option<(StoredRecord, u32)> {
+        // Ask the state.
+        self.lock().record(tx_id)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, FollowerState> {
@@ -457,12 +537,22 @@ async fn follow(
         match parse_step(&v) {
             Ok(Step::Forward(block)) => {
                 debug!(height = block.height, slot = block.slot, txs = block.tx_ids.len(), "block");
-                let (seen, points) = {
+                let (seen, points, records) = {
                     let mut s = state.lock().expect("follower state mutex poisoned");
                     let seen = s.apply_forward(block, tip_height);
-                    (seen, s.stored_points())
+                    // The Open Corridor records this block added.
+                    let records = s.take_new_records();
+                    (seen, s.stored_points(), records)
                 };
                 if let Some(store) = store {
+                    // Keep each new record, so a check after a restart still finds it.
+                    for record in &records {
+                        // A store error is logged; the stream goes on.
+                        if let Err(e) = store.save_record(record).await {
+                            // Say which record.
+                            warn!(tx_id = %record.tx_id, error = %e, "chain follower store: saving a record failed");
+                        }
+                    }
                     for p in &seen {
                         if let Err(e) = store.save_payment(p).await {
                             warn!(tx_id = %p.tx_id, error = %e, "chain follower store: saving a payment failed");
@@ -483,6 +573,11 @@ async fn follow(
                     if let Err(e) = store.drop_payments_after(slot).await {
                         warn!(error = %e, "chain follower store: dropping rolled-back payments failed");
                     }
+                    // Records rolled back off the chain go too.
+                    if let Err(e) = store.drop_records_after(slot).await {
+                        // Logged; the stream goes on.
+                        warn!(error = %e, "chain follower store: dropping rolled-back records failed");
+                    }
                     if let Err(e) = store.save_points(&points).await {
                         warn!(error = %e, "chain follower store: saving points failed");
                     }
@@ -494,6 +589,33 @@ async fn follow(
             Err(e) => warn!(error = %e, "skipping unparseable nextBlock response"),
         }
     }
+}
+
+// A metadata text value: a string, or a list of chunks (values over 64 bytes are split, CIP-20), joined again.
+fn metadata_text(value: &Value) -> Option<String> {
+    // Look at its shape.
+    match value {
+        // Short.
+        Value::String(text) => Some(text.clone()),
+        // Long: join the chunks.
+        Value::Array(chunks) => chunks.iter().map(Value::as_str).collect::<Option<Vec<_>>>().map(|parts| parts.concat()),
+        // Not text.
+        _ => None,
+    }
+}
+
+// The Open Corridor record a transaction carries, if any: its schema, commitment and first signer's key.
+fn corridor_record(transaction: &Value, height: u64, slot: u64) -> Option<StoredRecord> {
+    // The metadata under the Open Corridor label, as JSON.
+    let metadata = transaction.get("metadata")?.get("labels")?.get(super::tx::OBP_METADATA_LABEL.to_string())?.get("json")?;
+    // A field of it, as text.
+    let field = |name: &str| metadata.get(name).and_then(metadata_text).unwrap_or_default();
+    // The first signer's public key.
+    let signer_key = transaction.get("signatories").and_then(Value::as_array).and_then(|signers| signers.first()).and_then(|signer| signer.get("key")).and_then(Value::as_str).unwrap_or_default().to_lowercase();
+    // The first output's address: the transaction builder puts the payment first and the change after it.
+    let paid_to = transaction.get("outputs").and_then(Value::as_array).and_then(|outputs| outputs.first()).and_then(|output| output.get("address")).and_then(Value::as_str).unwrap_or_default().to_string();
+    // The record.
+    Some(StoredRecord { tx_id: transaction.get("id")?.as_str()?.to_lowercase(), schema: field("schema"), commitment: field("commitment"), signer_key, paid_to, height, slot })
 }
 
 /// Tip height from a `nextBlock` response (`"tip": {"height": …}` — absent
@@ -538,7 +660,9 @@ fn parse_step(v: &Value) -> Result<Step, String> {
                     })
                 })
                 .collect();
-            Ok(Step::Forward(BlockSummary { id, slot, height, tx_ids, outputs }))
+            // Every transaction carrying an Open Corridor record.
+            let records = txs.iter().filter_map(|t| corridor_record(t, height, slot)).collect();
+            Ok(Step::Forward(BlockSummary { id, slot, height, tx_ids, outputs, records }))
         }
         Some("backward") => match v.get("point") {
             Some(Value::String(s)) if s == "origin" => Ok(Step::Backward(None)),
@@ -566,6 +690,8 @@ mod tests {
             height,
             tx_ids: tx_ids.iter().map(|s| s.to_string()).collect(),
             outputs: Vec::new(),
+            // No records unless a test adds them.
+            records: Vec::new(),
         }
     }
 
@@ -686,6 +812,24 @@ mod tests {
             self.snapshot.lock().unwrap().payments.retain(|p| slot.is_some_and(|cut| p.slot <= cut));
             Ok(())
         }
+        // Replace the record with the same id.
+        async fn save_record(&self, record: &StoredRecord) -> crate::Result<()> {
+            // The snapshot.
+            let mut snap = self.snapshot.lock().unwrap();
+            // Drop the old one.
+            snap.records.retain(|r| r.tx_id != record.tx_id);
+            // Add the new one.
+            snap.records.push(record.clone());
+            // Done.
+            Ok(())
+        }
+        // Drop records after the slot.
+        async fn drop_records_after(&self, slot: Option<u64>) -> crate::Result<()> {
+            // Keep those at or before it.
+            self.snapshot.lock().unwrap().records.retain(|r| slot.is_some_and(|cut| r.slot <= cut));
+            // Done.
+            Ok(())
+        }
     }
 
     #[tokio::test]
@@ -709,6 +853,38 @@ mod tests {
             follower.payment("tx-stored", "addr_me"),
             Some(IncomingPayment { lovelace: 42, depth: 1 })
         );
+    }
+
+    // A promise in a block is kept with its signer and depth, and forgotten when the chain rolls back past it.
+    #[test]
+    fn corridor_records_are_kept_with_depth_and_rolled_back() {
+        // A block holding one promise, signed by one key, and an unrelated transaction.
+        let v = json!({"direction": "forward", "block": {"id": "b", "slot": 1000, "height": 100, "transactions": [
+            {"id": "TX-P", "metadata": {"labels": {"5198160": {"json": {"schema": "obp.promise.v1", "commitment": "abc", "ts": "t"}}}}, "outputs": [], "signatories": [{"key": "AA11"}]},
+            {"id": "tx-other", "outputs": []}
+        ]}});
+        // Read it.
+        let Step::Forward(b) = parse_step(&v).unwrap() else { panic!("expected forward") };
+        // A fresh state.
+        let mut s = FollowerState::default();
+        // Apply the block, then one more on top.
+        s.apply_forward(b, Some(100));
+        // The store is handed the record once.
+        assert_eq!(s.take_new_records().len(), 1);
+        // A second block on top.
+        s.apply_forward(block(101, 1020, &[]), Some(101));
+        // The record, two blocks deep, found whatever the id's case.
+        let (record, depth) = s.record("tx-p").expect("the promise is seen");
+        // Its fields.
+        assert_eq!((record.schema.as_str(), record.commitment.as_str(), record.signer_key.as_str(), depth), ("obp.promise.v1", "abc", "aa11", 2));
+        // A promise with no outputs (as in this test) pays nobody.
+        assert_eq!(record.paid_to, "");
+        // The unrelated transaction is not a record.
+        assert!(s.record("tx-other").is_none());
+        // A rollback past its block.
+        s.apply_backward(Some(999), Some(99));
+        // Forgets it.
+        assert!(s.record("tx-p").is_none());
     }
 
     #[test]

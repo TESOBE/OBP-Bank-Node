@@ -213,6 +213,57 @@ impl ExceptionRecord {
     }
 }
 
+// An Open Corridor record as read back from the chain: what a transaction wrote under the Open Corridor label, the wallet that signed it, and how deep it is. A receiving bank checks a promise against this before crediting its customer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnChainRecord {
+    // The schema tag the record carries, e.g. obp.promise.v1.
+    pub schema: String,
+    // The commitment it carries (hex), empty when it carries none.
+    pub commitment: String,
+    // The address of the wallet whose key signed the transaction.
+    pub signer_address: String,
+    // Blocks on top of the one it is in, counting that one: 1 means just included.
+    pub depth: u32,
+    // The wallet the transaction's first output pays: the sender's own for a promise, the other bank's for an introduction or an ADA settlement.
+    pub paid_to: String,
+}
+
+// An introduction: one bank telling another, on the chain, which wallet it signs with. Only a salted commitment over these details reaches the chain, paid to the other bank's wallet; the details and salt go to the other bank by other means, and anyone given both can check them against the chain. A reply names the introduction it answers.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct IntroductionRecord {
+    // The OBP host both banks are on, as the introducing bank knows it.
+    pub obp_host: String,
+    // The introducing bank there.
+    pub from_bank_id: String,
+    // The wallet it signs with, which pays this introduction.
+    pub from_wallet: String,
+    // The bank introduced to.
+    pub to_bank_id: String,
+    // Its wallet, which this introduction pays.
+    pub to_wallet: String,
+    // The transaction id of the introduction this one answers; None for a first introduction.
+    pub in_reply_to: Option<String>,
+    // When it was made.
+    pub introduced_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl IntroductionRecord {
+    // The schema tag on the chain.
+    pub const SCHEMA_V1: &'static str = "obp.introduction.v1";
+
+    // The bytes committed to: the record's JSON in declaration order. Changing the fields changes every commitment, so bump SCHEMA_V1 with any change.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        // Serialising a plain struct cannot fail.
+        serde_json::to_vec(self).expect("IntroductionRecord serializes infallibly")
+    }
+
+    // The salted commitment written to the chain.
+    pub fn commit_v1(&self, salt: &[u8]) -> String {
+        // The shared scheme.
+        compute_commitment(&self.canonical_bytes(), salt)
+    }
+}
+
 #[async_trait]
 pub trait BlockchainBackend: Send + Sync + 'static {
     async fn write_promise(&self, p: &PromiseRecord) -> Result<TxReference>;
@@ -224,6 +275,26 @@ pub trait BlockchainBackend: Send + Sync + 'static {
     /// as [`Self::write_settlement`].
     async fn write_exception(&self, e: &ExceptionRecord, salt: &[u8]) -> Result<TxReference>;
     async fn confirm(&self, r: &TxReference) -> Result<ConfirmationStatus>;
+    // Write an introduction: pay the minimum to `to_address` with the record's commitment. A backend that cannot pay another wallet refuses.
+    async fn write_introduction(&self, _to_address: &str, _commitment: &str) -> Result<TxReference> {
+        // Not supported here.
+        Err(BlockchainError::Internal("this blockchain backend cannot write introductions".into()))
+    }
+    // This node's own wallet address, when the backend has one.
+    fn wallet_address(&self) -> Option<String> {
+        // None by default.
+        None
+    }
+    // Every Open Corridor record of this schema paid to this node's wallet, as (transaction id, record), oldest first.
+    async fn records_paid_to_me(&self, _schema: &str) -> Result<Vec<(String, OnChainRecord)>> {
+        // None by default.
+        Ok(Vec::new())
+    }
+    // The Open Corridor record in transaction `tx_id`, as this backend has seen it on the chain; None when it has not seen one. Any wallet's record counts, not only this node's own.
+    async fn find_record(&self, _tx_id: &str) -> Result<Option<OnChainRecord>> {
+        // A backend that cannot read other banks' records has seen none.
+        Ok(None)
+    }
 }
 
 #[cfg(test)]
@@ -266,6 +337,21 @@ mod tests {
         assert!(r.verify_v1(b"salt-1", &commitment.to_uppercase()));
         assert!(!r.verify_v1(b"salt-2", &commitment));
         assert!(!exception("dispute").verify_v1(b"salt-1", &commitment));
+    }
+
+    // An introduction's commitment hides its details and changes with the salt.
+    #[test]
+    fn introduction_commit_hides_the_banks() {
+        // An introduction from bank A to bank B.
+        let record = IntroductionRecord { obp_host: "obp.example".into(), from_bank_id: "rt.bank.a".into(), from_wallet: "addr_a".into(), to_bank_id: "rt.bank.b".into(), to_wallet: "addr_b".into(), in_reply_to: None, introduced_at: chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap() };
+        // Committed with one salt.
+        let commitment = record.commit_v1(b"salt-1");
+        // No bank id shows.
+        assert!(!commitment.contains("bank"));
+        // Another salt gives another commitment.
+        assert_ne!(commitment, record.commit_v1(b"salt-2"));
+        // The bytes and salt reproduce it.
+        assert!(verify_commitment(&record.canonical_bytes(), b"salt-1", &commitment));
     }
 
     #[test]

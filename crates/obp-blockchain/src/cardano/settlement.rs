@@ -32,8 +32,8 @@ use crate::cardano::{tx, CardanoBackend};
 use crate::settlement::{FxSource, SettlementBackend, SettlementInstruction, SettlementOutcome};
 use crate::{BlockchainError, ConfirmationStatus, Result, TxReference};
 
-/// Schema tag for the on-chain ADA settlement value tx's metadata.
-const SCHEMA_ADA_SETTLEMENT: &str = "obp.settlement.ada.v1";
+/// Schema tag for the on-chain ADA settlement value tx's metadata. Public, so the Open Corridor observer reads the same tag.
+pub const SCHEMA_ADA_SETTLEMENT: &str = "obp.settlement.ada.v1";
 
 /// 1 ADA = 1_000_000 lovelace.
 pub const LOVELACE_PER_ADA: u128 = 1_000_000;

@@ -50,6 +50,18 @@ fn stub_node() -> Router {
                 (StatusCode::ACCEPTED, Json(serde_json::json!({ "echo": v }))).into_response()
             }),
         )
+        // Accepting an introduction echoes the body, so a test can see it arrived.
+        .route(
+            "/obp-bank-node/v5.1.0/hosts/:obp_host/banks/:bank_id/introductions/:tx_id/accept",
+            post(|req: AxumRequest| async move {
+                // The body the UI sent.
+                let bytes = to_bytes(req.into_body(), 1024 * 1024).await.unwrap();
+                // As JSON.
+                let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                // Echoed back.
+                Json(serde_json::json!({ "echo": v })).into_response()
+            }),
+        )
         .route(
             "/obp-bank-node/v5.1.0/hosts/:obp_host/banks/:bank_id/settlements/:key",
             get(|| async {
@@ -297,7 +309,7 @@ async fn proxy_refuses_paths_outside_the_whitelist() {
             "GET {uri}"
         );
     }
-    // POST is only allowed on the two trigger endpoints.
+    // POST is only allowed on the trigger endpoints and introductions.
     let resp = app
         .oneshot(
             Request::builder()
@@ -448,4 +460,48 @@ async fn status_answers_html_by_default() {
     assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
     // The page says which app it is and how it went.
     assert!(body_text(resp).await.contains("OBP Bank Node UI Status"));
+}
+
+// The introductions page is served, with the elements app.js draws into.
+#[tokio::test]
+async fn introductions_page_is_served() {
+    // A UI with one node, which is never called here.
+    let app = app_with(vec![node("a", "http://127.0.0.1:1")]);
+    // Ask for the page.
+    let resp = app.oneshot(get_req("/introductions")).await.unwrap();
+    // It is there.
+    assert_eq!(resp.status(), StatusCode::OK);
+    // Read the page.
+    let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+    // As text.
+    let page = String::from_utf8(bytes.to_vec()).unwrap();
+    // The form and the tables.
+    assert!(page.contains(r#"id="introduce-form""#) && page.contains(r#"id="introductions-view""#));
+}
+
+// Accepting an introduction goes through the proxy to the node, body and all.
+#[tokio::test]
+async fn proxy_forwards_accepting_an_introduction() {
+    // A stub node.
+    let base = spawn_stub(stub_node()).await;
+    // The UI in front of it.
+    let app = app_with(vec![node("node-a", &base)]);
+    // What the operator sends.
+    let payload = serde_json::json!({ "bank_id": "rt.bank.a4", "preimage": null, "salt": null });
+    // Accept through the proxy.
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/nodes/node-a/hosts/localhost:8080/banks/rt.bank.b4/introductions/abc123/accept")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    // Passed on.
+    assert_eq!(resp.status(), StatusCode::OK);
+    // With the same body.
+    assert_eq!(body_json(resp).await["echo"], payload);
 }

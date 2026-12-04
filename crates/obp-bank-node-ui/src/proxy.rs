@@ -31,6 +31,8 @@ const SETTLEMENTS_HTML: &str = include_str!("static/settlements.html");
 const NETWORK_HTML: &str = include_str!("static/network.html");
 const RATIONALE_HTML: &str = include_str!("static/rationale.html");
 const HELP_HTML: &str = include_str!("static/help.html");
+// Introductions between banks.
+const INTRODUCTIONS_HTML: &str = include_str!("static/introductions.html");
 const APP_JS: &str = include_str!("static/app.js");
 const STYLE_CSS: &str = include_str!("static/style.css");
 
@@ -89,6 +91,8 @@ pub fn build_router(state: AppState, setup: Option<crate::setup::SetupState>) ->
         .route("/rationale", get(|| async { Html(RATIONALE_HTML) }))
         // The scripts that start, stop and set up the Bank Nodes and the local OBP instances.
         .route("/help", get(|| async { Html(HELP_HTML) }))
+        // Introducing banks' wallets to each other, and accepting introductions.
+        .route("/introductions", get(|| async { Html(INTRODUCTIONS_HTML) }))
         .route("/app.js", get(app_js))
         .route("/style.css", get(style_css))
         .route("/api/nodes", get(list_nodes))
@@ -160,6 +164,10 @@ fn allowed_for_bank(method: &Method, rest: &[&str]) -> bool {
             | (&Method::GET, ["evidence", _])
             | (&Method::POST, ["transaction-requests"])
             | (&Method::POST, ["settlements"])
+            // Introductions: list, introduce this bank, accept one received.
+            | (&Method::GET, ["introductions"])
+            | (&Method::POST, ["introductions"])
+            | (&Method::POST, ["introductions", _, "accept"])
     )
 }
 

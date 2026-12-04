@@ -537,7 +537,7 @@ The following message types (AMQP `MessageId` values) are recognised:
 
 | MessageId | Description | OBP Bank Node Action |
 |---|---|---|
-| `obp_credit_notification` | OBP API instructs bank to credit a customer | Call Interface A2 webhook |
+| `obp_credit_notification` | OBP API instructs bank to credit a customer | Check the promise on the chain (see below), then call the Interface A2 webhook |
 | `obp_netting_snapshot` | New netting snapshot published | Write to local log; used for Cardano record reconciliation |
 | `obp_settlement_instruction` | OBP API instructs settlement | Initiate settlement via the indicated system (Cardano / CHAPS / NIBSS / …) |
 | `obp_status_update` | Transaction Request status changed | Update local status record; visible via the south-side status query endpoint |
@@ -557,6 +557,31 @@ The OBP Bank Node writes and reads the five Cardano record types defined in the 
 | Record 5 — Settlement Reference | On settlement confirmation | OBP Bank Node writes to close netting snapshot |
 
 The OBP Bank Node uses the bank's configured Cardano wallet address and signing key (held in HSM or config) for on-chain operations.
+
+### Checking a promise on the chain before crediting
+
+A credit notification is not trusted on its own. On Cardano, the receiving node credits its customer only when all of these hold:
+
+1. The salt and preimage in the message give the commitment in the message.
+2. The promise named by `promise_id` is on the chain, at least `settlement.finality_depth` blocks deep. The node's chain follower keeps every Open Corridor record it sees, from any bank, so it can find it.
+3. That transaction is a promise (`obp.promise.v1`) carrying the same commitment.
+4. It was signed by the wallet the sending bank published: `promise_signer_address` in the message, which OBP-API takes from the CARDANO routing on that bank's incoming settlement account.
+5. That wallet is the one the node remembers for the sending bank (`promise_signer_bank_id`). The node remembers the wallet its operator accepted in that bank's introduction (below). With no introduction accepted, it remembers a bank's wallet the first time one of its promises passes these checks.
+
+Until the promise is on the chain and deep enough, the node replies `OBP-BANK-NODE-PROMISE-NOT-CONFIRMED`, and OBP-API sends the message again later. A wrong commitment replies `OBP-BANK-NODE-COMMITMENT-MISMATCH`. A promise signed by another wallet replies `OBP-BANK-NODE-PROMISE-SIGNER-MISMATCH`. A published wallet different from the remembered one replies `OBP-BANK-NODE-PROMISE-SIGNER-CHANGED`. OBP-API parks those three for an operator. `promise_signer_bank_id` and `promise_signer_address` are required in every credit notification: one without them is a bad message. OBP-API refuses a promise report from a bank that has not published its wallet (OBP-40078), so it never sends a notification without them. A message missing any of the fields the check needs replies `OBP-BANK-NODE-BAD-MESSAGE`, and nothing is credited.
+
+If a bank's wallet really has changed, the operator deletes that bank's row from the `promise_signers` table of the evidence database. The next resend then remembers the new wallet. With the mock blockchain, there are no other banks' promises to read, so credits rest on the message alone, and the node says so at startup.
+
+### Introductions
+
+Two banks agree on the chain which wallet each signs with, before any payment.
+
+1. Bank A's operator calls `POST /obp-bank-node/v5.1.0/hosts/{obp_host}/banks/{bank_id}/introductions` with `to_bank_id` and `to_wallet`. The node pays the minimum (1 ADA) to bank B's wallet. The transaction metadata carries only `{schema: obp.introduction.v1, commitment, ts}`: the commitment is a salted SHA-256 over the details (the OBP host, both banks and wallets, the introduction it answers, and the time). The node keeps the details and salt and returns them, for bank A to give bank B by other means.
+2. Bank B's node finds introductions paid to its wallet through its chain follower. `GET …/introductions` lists them, with those it sent.
+3. Bank B's operator checks the introduction independently, for example by contacting bank A, and accepts it with `POST …/introductions/{tx_id}/accept`, naming the bank. If the details and salt are given too, the node checks them against the commitment, and checks that they name the signing wallet, its own wallet and that bank. The introduction must be `settlement.finality_depth` blocks deep. Accepting makes the introducing wallet the one that bank's promises must be signed with, replacing any remembered before. The node then pays an introduction back to that wallet as the reply.
+4. Bank A's operator accepts the reply the same way. Accepting a reply sends nothing more.
+
+The public sees that two wallets set up a relationship, and when, but not which banks they are. An accepted introduction is never sent automatically: the operator's independent check is what gives it meaning.
 
 ### Commitment Preimage Rule
 

@@ -36,6 +36,12 @@ pub mod error_code {
     pub const CBS_REJECTED: &str = "OBP-BANK-NODE-CBS-REJECTED";
     /// The message body could not be parsed.
     pub const BAD_MESSAGE: &str = "OBP-BANK-NODE-BAD-MESSAGE";
+    // The promise is not on the chain yet, or not deep enough to rely on. Transient: OBP-API resends the credit notification later.
+    pub const PROMISE_NOT_CONFIRMED: &str = "OBP-BANK-NODE-PROMISE-NOT-CONFIRMED";
+    // The promise on the chain was not signed by the sending bank's published wallet. Permanent: OBP-API parks it for an operator.
+    pub const PROMISE_SIGNER_MISMATCH: &str = "OBP-BANK-NODE-PROMISE-SIGNER-MISMATCH";
+    // The sending bank's published wallet is not the one this node remembered for it. Parked until an operator accepts the new wallet.
+    pub const PROMISE_SIGNER_CHANGED: &str = "OBP-BANK-NODE-PROMISE-SIGNER-CHANGED";
     /// A local persistence error while handling the message.
     pub const PLATFORM: &str = "OBP-BANK-NODE-PLATFORM-001";
     /// The on-chain settlement transfer failed.
@@ -167,6 +173,10 @@ pub struct CreditNotification {
     pub promise_commitment: Option<String>,
     #[serde(default)]
     pub promise_salt: Option<String>,
+    // The bank that wrote the promise (the sending bank of this leg), as OBP-API knows it. Required: a notification without it is a bad message.
+    pub promise_signer_bank_id: String,
+    // That bank's published wallet address: the CARDANO routing on its incoming settlement account. The promise must be signed by this wallet. Required too: OBP-API refuses a promise report from a bank with no published wallet.
+    pub promise_signer_address: String,
     /// The exact canonical instruction bytes that were hashed (the preimage).
     #[serde(default)]
     pub promise_preimage: Option<String>,

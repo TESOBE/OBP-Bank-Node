@@ -149,6 +149,8 @@ async fn interface_c_transport_round_trips_all_message_types() {
 
     let credit_ok = serde_json::json!({
         "transaction_request_id": "tr-itest-ok",
+        // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+        "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
         "value": { "currency": "KES", "amount": "100.00" },
         "originator": { "name": "Ayo Ndlela" },
         "promise_commitment": commitment,
@@ -160,6 +162,8 @@ async fn interface_c_transport_round_trips_all_message_types() {
     .to_string();
     let credit_tampered = serde_json::json!({
         "transaction_request_id": "tr-itest-tampered",
+        // The bank that wrote the promise, and the wallet it published: required in every credit notification.
+        "promise_signer_bank_id": "rt.bank.a", "promise_signer_address": "addr_test1bank_a",
         "value": { "currency": "KES", "amount": "100.00" },
         "promise_commitment": commitment,
         "promise_salt": "wrong-salt",

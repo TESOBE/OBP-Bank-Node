@@ -543,6 +543,7 @@ function rowText(row) {
 
 // The text a copy button copies: its row, or the table after its heading (heading and header row first).
 function copyText(button) {
+  if (button.dataset.copy === "text") return button.dataset.text || "";
   if (button.dataset.copy === "row") return rowText(button.closest("tr"));
   const heading = button.closest("h3");
   let table = heading?.nextElementSibling;
@@ -569,6 +570,161 @@ async function copyFrom(button) {
   }
   button.textContent = "✓";
   setTimeout(() => { button.textContent = "⧉"; }, 1200);
+}
+
+// A button that copies a piece of text, such as an introduction's details or salt.
+function copyTextButton(text, title) {
+  return `<button type="button" class="copy" data-copy="text" data-text="${esc(text)}" title="${esc(title)}" aria-label="${esc(title)}">⧉</button>`;
+}
+
+// ---- introductions ---------------------------------------------------------
+
+// What the introductions tables were last drawn from, so a refresh only redraws when something changed.
+let INTRO_SIGNATURE = "";
+
+// A node's wallet, from its /status.
+function nodeWallet(name) {
+  return NODE_STATUS[name]?.wallet || "";
+}
+
+// This UI's node whose wallet this is, if any.
+function nodeByWallet(wallet) {
+  return wallet ? NODES.find((n) => nodeWallet(n.name) === wallet) : undefined;
+}
+
+// The From and To pickers, kept to the nodes on the selected OBP host.
+function fillIntroduceForm() {
+  const from = $("#introduce-node");
+  if (!from) return;
+  const pickedFrom = from.value;
+  from.innerHTML = visibleNodes().map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))} · ${esc(nodeHostEntry(n.name)?.bank_id || "")}</option>`).join("");
+  if (visibleNodes().some((n) => n.name === pickedFrom)) from.value = pickedFrom;
+  const to = $("#introduce-pick");
+  const pickedTo = to.value;
+  const others = visibleNodes().filter((n) => n.name !== from.value && nodeWallet(n.name));
+  to.innerHTML = `<option value="">— another bank —</option>` + others.map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))} · ${esc(nodeHostEntry(n.name)?.bank_id || "")}</option>`).join("");
+  if (others.some((n) => n.name === pickedTo)) to.value = pickedTo;
+}
+
+// Picking one of this UI's banks fills in its bank id and wallet.
+function onIntroducePick() {
+  const name = $("#introduce-pick").value;
+  if (!name) return;
+  const form = $("#introduce-form");
+  form.elements.namedItem("to_bank_id").value = nodeHostEntry(name)?.bank_id || "";
+  form.elements.namedItem("to_wallet").value = nodeWallet(name);
+}
+
+// An introduction's details and salt, to give to the other bank.
+function introductionSecrets(sent) {
+  return `<table>
+    <tbody>
+      <tr><th>details</th><td class="id-full">${esc(sent.preimage || "")}</td><td>${copyTextButton(sent.preimage || "", "Copy the details")}</td></tr>
+      <tr><th>salt</th><td class="id-full">${esc(sent.salt || "")}</td><td>${copyTextButton(sent.salt || "", "Copy the salt")}</td></tr>
+    </tbody>
+  </table>`;
+}
+
+async function onIntroduce(e) {
+  e.preventDefault();
+  const form = e.target;
+  const node = form.elements.namedItem("node").value;
+  const out = $("#introduce-result");
+  const url = nodeBankUrl(node, "introductions");
+  if (!url) return;
+  const r = await postJson(url, {
+    to_bank_id: form.elements.namedItem("to_bank_id").value.trim(),
+    to_wallet: form.elements.namedItem("to_wallet").value.trim(),
+  });
+  out.innerHTML = r.ok
+    ? `<div class="result result-ok">Introduction written: ${txLink(r.body.tx_id)}, paid to ${esc(short(r.body.to_wallet, 24))}.
+        Give bank ${esc(r.body.to_bank_id)} these details and this salt by other means, so its operator can check the introduction before accepting it.
+        ${introductionSecrets(r.body)}</div>`
+    : `<pre class="result result-err">${esc(`HTTP ${r.status}\n` + JSON.stringify(r.body, null, 2))}</pre>`;
+  INTRO_SIGNATURE = "";
+  await renderIntroductions();
+}
+
+// The details and salt for a received introduction, when another of this UI's nodes sent it.
+function knownSecrets(txId, lists) {
+  for (const list of Object.values(lists)) {
+    const sent = (list.sent || []).find((s) => s.tx_id === txId);
+    if (sent) return sent;
+  }
+  return null;
+}
+
+async function onAccept(form) {
+  const out = form.querySelector(".accept-result");
+  const r = await postJson(nodeBankUrl(form.dataset.node, `introductions/${encodeURIComponent(form.dataset.tx)}/accept`), {
+    bank_id: form.elements.namedItem("bank_id").value.trim(),
+    preimage: form.elements.namedItem("preimage").value.trim() || null,
+    salt: form.elements.namedItem("salt").value.trim() || null,
+  });
+  if (!r.ok) {
+    out.innerHTML = `<pre class="result result-err">${esc(`HTTP ${r.status}\n` + JSON.stringify(r.body, null, 2))}</pre>`;
+    return;
+  }
+  INTRO_SIGNATURE = "";
+  await renderIntroductions();
+}
+
+async function renderIntroductions() {
+  const el = $("#introductions-view");
+  if (!el) return;
+  fillIntroduceForm();
+  // Leave the tables alone while someone is typing in them.
+  if (el.contains(document.activeElement) && document.activeElement.matches("input, textarea")) return;
+  const lists = {};
+  await Promise.all(visibleNodes().map(async (n) => {
+    const r = await getBankJson(nodeBankUrl(n.name, "introductions"));
+    lists[n.name] = r.ok && r.body ? r.body : { sent: [], received: [], error: r.body?.message || `HTTP ${r.status}` };
+  }));
+  const signature = JSON.stringify(lists);
+  if (signature === INTRO_SIGNATURE) return;
+  INTRO_SIGNATURE = signature;
+  el.innerHTML = visibleNodes().map((n) => {
+    const list = lists[n.name];
+    if (list.error) return `<h3>${nodeTitle(n.name)}</h3><p class="empty">introductions unavailable: ${esc(list.error)}</p>`;
+    const received = list.received.map((intro) => {
+      const fromNode = nodeByWallet(intro.from_wallet);
+      const fromBank = fromNode ? nodeHostEntry(fromNode.name)?.bank_id || "" : "";
+      const accepted = intro.accepted_as
+        ? `<span class="chip chip-accepted">accepted as ${esc(intro.accepted_as)}</span>${intro.reply_tx_id ? `<div class="dim">reply ${txLink(intro.reply_tx_id)}</div>` : ""}`
+        : (() => {
+            const known = knownSecrets(intro.tx_id, lists);
+            return `<form class="accept-form" data-node="${esc(n.name)}" data-tx="${esc(intro.tx_id)}">
+              <div class="party-row">
+                <label class="short">As bank <input name="bank_id" required value="${esc(known ? JSON.parse(known.preimage || "{}").from_bank_id || fromBank : fromBank)}"></label>
+                <label>Details (optional) <input name="preimage" value="${esc(known?.preimage || "")}"></label>
+                <label class="short">Salt (optional) <input name="salt" value="${esc(known?.salt || "")}"></label>
+              </div>
+              ${known ? `<p class="dim">Details and salt filled in from ${esc(nodeName(fromNode?.name || ""))}, which sent it. In real use they come from the other bank by other means.</p>` : ""}
+              <button type="submit">Accept and reply</button>
+              <div class="accept-result"></div>
+            </form>`;
+          })();
+      return `<tr>
+        <td>${txLink(intro.tx_id)}</td>
+        <td class="id-full" title="${esc(intro.from_wallet)}">${esc(short(intro.from_wallet, 24))}${fromNode ? `<div class="dim">${esc(nodeName(fromNode.name))}'s wallet</div>` : ""}</td>
+        <td class="num">${esc(intro.depth)}</td>
+        <td>${accepted}</td>
+      </tr>`;
+    }).join("");
+    const sent = list.sent.map((s) => `<tr>
+        <td>${txLink(s.tx_id)}</td>
+        <td>${esc(s.other_bank_id)}</td>
+        <td class="id-full" title="${esc(s.other_wallet)}">${esc(short(s.other_wallet, 24))}</td>
+        <td>${s.in_reply_to ? `reply to ${txLink(s.in_reply_to)}` : "first"}</td>
+        <td>${esc((s.created_at || "").slice(0, 19))}</td>
+        <td>${copyTextButton(s.preimage || "", "Copy the details")} ${copyTextButton(s.salt || "", "Copy the salt")}</td>
+      </tr>`).join("");
+    return `<h3>${nodeTitle(n.name)} <span class="dim">· wallet ${esc(short(nodeWallet(n.name), 24))}</span></h3>
+      <h4>Received</h4>
+      ${received ? `<table><thead><tr><th>transaction</th><th>from wallet</th><th>depth</th><th>status</th></tr></thead><tbody>${received}</tbody></table>` : `<p class="empty">no introductions received</p>`}
+      <h4>Sent</h4>
+      ${sent ? `<table><thead><tr><th>transaction</th><th>to bank</th><th>to wallet</th><th>kind</th><th>sent</th><th>details · salt</th></tr></thead><tbody>${sent}</tbody></table>` : `<p class="empty">no introductions sent</p>`}`;
+  }).join("");
 }
 
 // ---- step 3: position (this bank's outbound exposure) --------------------
@@ -1216,7 +1372,7 @@ async function refresh() {
     renderNetworkView();
     renderNetworkHosts();
   }
-  await Promise.all([renderHealth(), renderSettlements(), renderEvidence()]);
+  await Promise.all([renderHealth(), renderSettlements(), renderEvidence(), renderIntroductions()]);
 }
 
 // Restore each section's collapsed/open state from localStorage and persist toggles.
@@ -1241,6 +1397,16 @@ async function boot() {
   initFieldHistory($("#send-form"));
   initFieldHistory($("#settle-form"));
   $("#send-form")?.addEventListener("submit", onSend);
+  $("#introduce-form")?.addEventListener("submit", onIntroduce);
+  $("#introduce-pick")?.addEventListener("change", onIntroducePick);
+  $("#introduce-node")?.addEventListener("change", fillIntroduceForm);
+  // The accept forms are redrawn with the tables, so their submit is caught on the document.
+  document.addEventListener("submit", (e) => {
+    const form = e.target.closest(".accept-form");
+    if (!form) return;
+    e.preventDefault();
+    onAccept(form);
+  });
   $("#settle-form")?.addEventListener("submit", onSettle);
   $("#send-node")?.addEventListener("change", () => {
     fillSendBanks();

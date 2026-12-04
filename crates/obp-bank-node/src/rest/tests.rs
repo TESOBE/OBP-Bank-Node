@@ -43,6 +43,12 @@ async fn router_with_state() -> (axum::Router, BankNodeState) {
 }
 
 async fn router_with_obp(obp_base_url: &str) -> (axum::Router, BankNodeState) {
+    // A fresh mock chain no test looks at.
+    router_with_chain(obp_base_url, Arc::new(obp_blockchain::mock::MockBackend::new())).await
+}
+
+// A router on this mock chain, for tests that put records on it or read what was written.
+async fn router_with_chain(obp_base_url: &str, chain: Arc<obp_blockchain::mock::MockBackend>) -> (axum::Router, BankNodeState) {
     let state = BankNodeState {
         // The test node's name.
         name: "test-node".into(),
@@ -50,6 +56,8 @@ async fn router_with_obp(obp_base_url: &str) -> (axum::Router, BankNodeState) {
         settlements: SettlementStore::connect_in_memory().await.unwrap(),
         evidence: EvidenceStore::connect_in_memory().await.unwrap(),
         blockchain_label: "mock",
+        // The test's mock chain.
+        chain,
         // The one OBP host the test node is on.
         hosts: Arc::new(vec![HostState {
             // The OBP host.
@@ -1286,4 +1294,144 @@ async fn rows_made_on_another_obp_host_are_not_shown() {
     let (status, _) = get_json(app, &format!("{BANK}/transaction-requests/tr-elsewhere")).await;
     // Not found here.
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// POST a JSON body and read the status and JSON answer.
+async fn post_json(app: axum::Router, uri: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+    // The request.
+    let request = Request::builder().method(Method::POST).uri(uri).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+    // Sent.
+    let response = app.oneshot(request).await.unwrap();
+    // Its status.
+    let status = response.status();
+    // Its body as JSON.
+    (status, serde_json::from_slice(&body_bytes(response).await).unwrap())
+}
+
+// Bank A's introduction to this test node, as bank A's node would make it, with its salt.
+fn introduction_from_bank_a() -> (obp_blockchain::IntroductionRecord, String) {
+    // The details.
+    let record = obp_blockchain::IntroductionRecord { obp_host: TEST_HOST.into(), from_bank_id: "rt.bank.a".into(), from_wallet: "addr_test1bank_a".into(), to_bank_id: "test.bank.id".into(), to_wallet: obp_blockchain::mock::MOCK_WALLET.into(), in_reply_to: None, introduced_at: chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap() };
+    // With a salt.
+    (record, "salt-of-bank-a".into())
+}
+
+// Put bank A's introduction on the mock chain, at this depth.
+fn put_introduction(chain: &obp_blockchain::mock::MockBackend, depth: u32) {
+    // The details and salt.
+    let (record, salt) = introduction_from_bank_a();
+    // As the chain shows it: the commitment, signed by and paid from bank A's wallet, paid to this node.
+    chain.put_record("intro-from-a", obp_blockchain::OnChainRecord { schema: obp_blockchain::IntroductionRecord::SCHEMA_V1.into(), commitment: record.commit_v1(salt.as_bytes()), signer_address: "addr_test1bank_a".into(), depth, paid_to: obp_blockchain::mock::MOCK_WALLET.into() });
+}
+
+// Introducing this bank pays the other wallet with a commitment, and hands back details and salt that reproduce it.
+#[tokio::test]
+async fn an_introduction_is_written_with_its_details_and_salt() {
+    // A mock chain to read back.
+    let chain = Arc::new(obp_blockchain::mock::MockBackend::new());
+    // The node on it.
+    let (app, _) = router_with_chain("http://127.0.0.1:1", chain.clone()).await;
+    // Introduce this bank to bank B.
+    let (status, sent) = post_json(app.clone(), &format!("{BANK}/introductions"), serde_json::json!({"to_bank_id": "rt.bank.b", "to_wallet": "addr_test1bank_b"})).await;
+    // Written.
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    // Paid to bank B's wallet, with the commitment.
+    assert_eq!(chain.written_introductions(), vec![("addr_test1bank_b".to_string(), sent["commitment"].as_str().unwrap().to_string())]);
+    // The details and salt reproduce the commitment.
+    assert!(obp_blockchain::verify_commitment(sent["preimage"].as_str().unwrap().as_bytes(), sent["salt"].as_str().unwrap().as_bytes(), sent["commitment"].as_str().unwrap()));
+    // The details name both banks; the chain sees only the commitment.
+    assert!(sent["preimage"].as_str().unwrap().contains("rt.bank.b"));
+    // Listed as sent.
+    let (_, listed) = get_json(app, &format!("{BANK}/introductions")).await;
+    // With its id.
+    assert_eq!(listed["sent"][0]["tx_id"], sent["tx_id"]);
+}
+
+// Accepting an introduction with its details remembers the wallet for that bank and sends one back.
+#[tokio::test]
+async fn accepting_an_introduction_remembers_the_wallet_and_replies() {
+    // A mock chain.
+    let chain = Arc::new(obp_blockchain::mock::MockBackend::new());
+    // Bank A's introduction on it, deep enough.
+    put_introduction(&chain, TEST_FINALITY_DEPTH);
+    // The node on it.
+    let (app, state) = router_with_chain("http://127.0.0.1:1", chain.clone()).await;
+    // The details and salt bank A gave.
+    let (record, salt) = introduction_from_bank_a();
+    // Accept it as bank A.
+    let (status, accepted) = post_json(app.clone(), &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.a", "preimage": String::from_utf8(record.canonical_bytes()).unwrap(), "salt": salt})).await;
+    // Accepted.
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    // Bank A's promises must now be signed by its wallet.
+    assert_eq!(state.evidence.promise_signer("rt.bank.a").await.unwrap().as_deref(), Some("addr_test1bank_a"));
+    // A reply went back to bank A's wallet, naming the introduction it answers.
+    assert_eq!(chain.written_introductions().len(), 1);
+    // To bank A.
+    assert_eq!(chain.written_introductions()[0].0, "addr_test1bank_a");
+    // Naming it.
+    assert!(accepted["reply"]["preimage"].as_str().unwrap().contains("intro-from-a"));
+    // Listed as received and accepted.
+    let (_, listed) = get_json(app.clone(), &format!("{BANK}/introductions")).await;
+    // As bank A.
+    assert_eq!(listed["received"][0]["accepted_as"], "rt.bank.a");
+    // Accepting again changes nothing and sends nothing.
+    let (status, _) = post_json(app, &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.a"})).await;
+    // Same answer.
+    assert_eq!(status, StatusCode::OK);
+    // Still one reply.
+    assert_eq!(chain.written_introductions().len(), 1);
+}
+
+// An introduction is not accepted before it is deep enough, nor with details that do not match it.
+#[tokio::test]
+async fn an_introduction_is_refused_when_shallow_or_its_details_do_not_match() {
+    // A mock chain.
+    let chain = Arc::new(obp_blockchain::mock::MockBackend::new());
+    // Bank A's introduction, one block deep.
+    put_introduction(&chain, 1);
+    // The node on it.
+    let (app, state) = router_with_chain("http://127.0.0.1:1", chain.clone()).await;
+    // Too shallow.
+    let (status, _) = post_json(app.clone(), &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.a"})).await;
+    // Try later.
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Now deep enough.
+    put_introduction(&chain, TEST_FINALITY_DEPTH);
+    // The right details with the wrong salt.
+    let (record, _) = introduction_from_bank_a();
+    // Refused.
+    let (status, _) = post_json(app.clone(), &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.a", "preimage": String::from_utf8(record.canonical_bytes()).unwrap(), "salt": "guess"})).await;
+    // As not matching.
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // The right details, accepted as the wrong bank.
+    let (status, _) = post_json(app, &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.z", "preimage": String::from_utf8(record.canonical_bytes()).unwrap(), "salt": "salt-of-bank-a"})).await;
+    // Refused too.
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Nothing remembered, nothing sent.
+    assert_eq!(state.evidence.promise_signer("rt.bank.a").await.unwrap(), None);
+    // No reply.
+    assert!(chain.written_introductions().is_empty());
+}
+
+// Accepting the reply to this node's own introduction sends nothing more.
+#[tokio::test]
+async fn accepting_a_reply_sends_nothing_back() {
+    // A mock chain.
+    let chain = Arc::new(obp_blockchain::mock::MockBackend::new());
+    // The node on it.
+    let (app, _) = router_with_chain("http://127.0.0.1:1", chain.clone()).await;
+    // This node introduced itself to bank A first.
+    let (status, _) = post_json(app.clone(), &format!("{BANK}/introductions"), serde_json::json!({"to_bank_id": "rt.bank.a", "to_wallet": "addr_test1bank_a"})).await;
+    // Sent.
+    assert_eq!(status, StatusCode::CREATED);
+    // Bank A's answer arrives, deep enough.
+    put_introduction(&chain, TEST_FINALITY_DEPTH);
+    // Accepted without details.
+    let (status, accepted) = post_json(app, &format!("{BANK}/introductions/intro-from-a/accept"), serde_json::json!({"bank_id": "rt.bank.a"})).await;
+    // Accepted.
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    // No reply to a reply.
+    assert!(accepted["reply"].is_null());
+    // Only the first introduction was written.
+    assert_eq!(chain.written_introductions().len(), 1);
 }

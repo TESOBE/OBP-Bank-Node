@@ -655,6 +655,11 @@ async fn main() -> anyhow::Result<()> {
         version = env!("CARGO_PKG_VERSION"),
         "OBP Bank Node starting"
     );
+    // With the mock chain there are no other banks' promises to read, so credits rest on the message alone.
+    if matches!(config.blockchain.kind, BlockchainKind::Mock) {
+        // Say so at startup.
+        warn!("mock blockchain: promises are not checked on the chain before crediting");
+    }
 
     let outbox = OutboxStore::connect(&config.outbox.path)
         .await
@@ -773,7 +778,7 @@ async fn main() -> anyhow::Result<()> {
                 }
             });
             // This OBP host's message router: what it writes is recorded as this OBP host's.
-            let c_router = Arc::new(interface_c::Router::new(
+            let c_router = interface_c::Router::new(
                 host_name.clone(),
                 host_config.bank.bank_id.clone(),
                 host_config.bank.account_id.clone(),
@@ -783,7 +788,14 @@ async fn main() -> anyhow::Result<()> {
                 settlement_service,
             )
             // The node's OBP hosts, so a credit can be carried on to another of them.
-            .with_forward_targets(Arc::clone(&forward_targets)));
+            .with_forward_targets(Arc::clone(&forward_targets));
+            // On Cardano, every promise is checked on the chain before its credit; the mock chain has no other banks' promises to check.
+            let c_router = Arc::new(match config.blockchain.kind {
+                // Checked against the chain, at the finality depth.
+                BlockchainKind::Cardano => c_router.with_promise_check(interface_c::router::PromiseCheck { chain: Arc::clone(&backend), finality_depth: config.settlement.finality_depth }),
+                // Not checked.
+                BlockchainKind::Mock => c_router,
+            });
             let consumer_cfg = interface_c::consumer::ConsumerConfig {
                 uri: build_amqp_uri(&host_config.rabbitmq),
                 queue: host_config.rabbitmq.request_queue.clone(),
@@ -907,6 +919,8 @@ async fn main() -> anyhow::Result<()> {
         settlements: settlement_store,
         evidence,
         blockchain_label,
+        // The chain, for introductions.
+        chain: Arc::clone(&backend_for_records),
         // Every OBP host the node is on.
         hosts: Arc::new(host_states),
         finality_depth: config.settlement.finality_depth,

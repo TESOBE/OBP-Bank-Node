@@ -22,6 +22,35 @@ use sqlx::SqlitePool;
 
 use crate::outbox::OutboxError;
 
+// An introduction this node sent (direction SENT) or accepted (ACCEPTED). Mirrors the `introductions` table.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, serde::Serialize)]
+pub struct IntroductionRow {
+    // Its transaction id on the chain, lowercase.
+    pub tx_id: String,
+    // The OBP host it is about.
+    pub obp_host: String,
+    // This node's bank there.
+    pub bank_id: String,
+    // SENT or ACCEPTED.
+    pub direction: String,
+    // The other bank.
+    pub other_bank_id: String,
+    // The other bank's wallet: the one paid for a sent introduction, the signer for an accepted one.
+    pub other_wallet: String,
+    // The commitment on the chain.
+    pub commitment: String,
+    // For a sent introduction, the salt to hand to the other bank.
+    pub salt: Option<String>,
+    // For a sent introduction, the details committed to, as JSON text.
+    pub preimage: Option<String>,
+    // The introduction this one answers, if it is a reply.
+    pub in_reply_to: Option<String>,
+    // For an accepted introduction, the reply this node sent back, if any.
+    pub reply_tx_id: Option<String>,
+    // When it was sent or accepted (RFC 3339).
+    pub created_at: String,
+}
+
 /// One received-and-recorded credit notification. Mirrors the `evidence` table.
 #[allow(dead_code)] // several columns are held for dispute/audit, not yet read
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -140,6 +169,18 @@ impl EvidenceStore {
     }
 
     async fn init_schema(pool: &SqlitePool) -> Result<(), OutboxError> {
+        // Introductions this node sent, and those it accepted: who each was between, and for a sent one the details and salt to hand to the other bank.
+        sqlx::query("CREATE TABLE IF NOT EXISTS introductions (tx_id TEXT PRIMARY KEY, obp_host TEXT NOT NULL, bank_id TEXT NOT NULL, direction TEXT NOT NULL, other_bank_id TEXT NOT NULL, other_wallet TEXT NOT NULL, commitment TEXT NOT NULL, salt TEXT, preimage TEXT, in_reply_to TEXT, reply_tx_id TEXT, created_at TEXT NOT NULL)")
+            // On this pool.
+            .execute(pool)
+            // Wait for it.
+            .await?;
+        // The wallet each sending bank signed its promises with, remembered the first time a promise of its checked out on the chain. A different published wallet later is refused until an operator deletes the row.
+        sqlx::query("CREATE TABLE IF NOT EXISTS promise_signers (bank_id TEXT PRIMARY KEY, address TEXT NOT NULL, first_seen_at TEXT NOT NULL)")
+            // On this pool.
+            .execute(pool)
+            // Wait for it.
+            .await?;
         sqlx::query(
             r#"
             CREATE TABLE IF NOT EXISTS evidence (
@@ -209,6 +250,52 @@ impl EvidenceStore {
     /// Record a received credit notification. Idempotent on
     /// `transaction_request_id`: a duplicate delivery replaces the row rather
     /// than erroring, so an at-least-once broker redelivery is safe.
+    // The wallet remembered for a sending bank, if any.
+    pub async fn promise_signer(&self, bank_id: &str) -> Result<Option<String>, OutboxError> {
+        // One row per bank.
+        Ok(sqlx::query_scalar("SELECT address FROM promise_signers WHERE bank_id = ?").bind(bank_id).fetch_optional(&self.pool).await?)
+    }
+
+    // Remember this wallet for a bank, replacing any remembered before: an operator accepted its introduction.
+    pub async fn set_promise_signer(&self, bank_id: &str, address: &str) -> Result<(), OutboxError> {
+        // Insert or replace the bank's row.
+        sqlx::query("INSERT INTO promise_signers (bank_id, address, first_seen_at) VALUES (?, ?, ?) ON CONFLICT(bank_id) DO UPDATE SET address = excluded.address, first_seen_at = excluded.first_seen_at").bind(bank_id).bind(address).bind(chrono::Utc::now().to_rfc3339()).execute(&self.pool).await?;
+        // Done.
+        Ok(())
+    }
+
+    // Keep an introduction this node sent or accepted.
+    pub async fn insert_introduction(&self, row: &IntroductionRow) -> Result<(), OutboxError> {
+        // One row per transaction.
+        sqlx::query("INSERT OR REPLACE INTO introductions (tx_id, obp_host, bank_id, direction, other_bank_id, other_wallet, commitment, salt, preimage, in_reply_to, reply_tx_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            // The columns, in order.
+            .bind(&row.tx_id).bind(&row.obp_host).bind(&row.bank_id).bind(&row.direction).bind(&row.other_bank_id).bind(&row.other_wallet).bind(&row.commitment).bind(&row.salt).bind(&row.preimage).bind(&row.in_reply_to).bind(&row.reply_tx_id).bind(&row.created_at)
+            // Run it.
+            .execute(&self.pool).await?;
+        // Done.
+        Ok(())
+    }
+
+    // The introductions this bank on this OBP host sent or accepted, newest first.
+    pub async fn introductions(&self, obp_host: &str, bank_id: &str) -> Result<Vec<IntroductionRow>, OutboxError> {
+        // Its rows.
+        Ok(sqlx::query_as::<_, IntroductionRow>("SELECT * FROM introductions WHERE obp_host = ? AND bank_id = ? ORDER BY created_at DESC").bind(obp_host).bind(bank_id).fetch_all(&self.pool).await?)
+    }
+
+    // One introduction by transaction id.
+    pub async fn introduction(&self, tx_id: &str) -> Result<Option<IntroductionRow>, OutboxError> {
+        // By lowercase id, as chain ids compare.
+        Ok(sqlx::query_as::<_, IntroductionRow>("SELECT * FROM introductions WHERE tx_id = ?").bind(tx_id.to_lowercase()).fetch_optional(&self.pool).await?)
+    }
+
+    // Remember a sending bank's wallet, unless one is remembered already: the first is kept.
+    pub async fn remember_promise_signer(&self, bank_id: &str, address: &str) -> Result<(), OutboxError> {
+        // An existing row is left as it is.
+        sqlx::query("INSERT OR IGNORE INTO promise_signers (bank_id, address, first_seen_at) VALUES (?, ?, ?)").bind(bank_id).bind(address).bind(chrono::Utc::now().to_rfc3339()).execute(&self.pool).await?;
+        // Done.
+        Ok(())
+    }
+
     pub async fn upsert(&self, e: NewEvidence<'_>) -> Result<(), OutboxError> {
         let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         sqlx::query(

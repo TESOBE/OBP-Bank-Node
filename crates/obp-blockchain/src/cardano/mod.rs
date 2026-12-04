@@ -32,7 +32,7 @@ use tokio::sync::Mutex;
 use tracing::info;
 
 use crate::{
-    BlockchainBackend, BlockchainError, ConfirmationStatus, ExceptionRecord, PromiseRecord,
+    BlockchainBackend, BlockchainError, ConfirmationStatus, ExceptionRecord, IntroductionRecord, OnChainRecord, PromiseRecord,
     Result, SettlementRecord, TxReference,
 };
 
@@ -166,6 +166,14 @@ impl CardanoBackend {
     /// reaches the chain — never cleartext payment data (see the hash-only
     /// privacy decision). Returns the on-chain [`TxReference`].
     async fn write_notary(&self, schema: &str, commitment: &str) -> Result<TxReference> {
+        // A notary record pays this wallet itself.
+        let own_address = self.wallet.address.clone();
+        // Written as a payment to it.
+        self.write_notary_to(schema, commitment, &own_address).await
+    }
+
+    // Write `{schema, commitment, ts}` as tx metadata on a min-UTxO payment to `to_address`: this wallet for a notary record, the other bank's for an introduction.
+    async fn write_notary_to(&self, schema: &str, commitment: &str, to_address: &str) -> Result<TxReference> {
         let pp_json = self.ogmios.protocol_parameters().await.map_err(map_ogmios)?;
         let pp = tx::ProtocolParams::from_ogmios(&pp_json)?;
         let tip = self.ogmios.tip().await.map_err(map_ogmios)?;
@@ -191,7 +199,8 @@ impl CardanoBackend {
             &self.network,
             &utxos,
             &pp,
-            &self.wallet.address, // self-payment
+            // This wallet for a notary record, another bank's for an introduction.
+            to_address,
             tx::MIN_UTXO_LOVELACE,
             tip.slot,
             Some((tx::OBP_METADATA_LABEL, metadatum)),
@@ -236,6 +245,46 @@ impl BlockchainBackend for CardanoBackend {
 
     async fn write_exception(&self, e: &ExceptionRecord, salt: &[u8]) -> Result<TxReference> {
         self.write_notary(ExceptionRecord::SCHEMA_V1, &e.commit_v1(salt)).await
+    }
+
+    // The Open Corridor record in a transaction, as the chain follower saw it: any wallet's, so a receiving bank can check the sending bank's promise.
+    async fn find_record(&self, tx_id: &str) -> Result<Option<OnChainRecord>> {
+        // What the follower saw, and how deep it is now.
+        let Some((seen, depth)) = self.follower.record(tx_id) else {
+            // Not seen: not on the chain yet, rolled back, or before the follower's store began.
+            return Ok(None);
+        };
+        // The signer's public key, as bytes.
+        let key = hex::decode(&seen.signer_key).ok().and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+        // Its enterprise address on this network, as the nodes' own wallets are; empty when there is no readable key.
+        let signer_address = key.and_then(|key| wallet::enterprise_address(&key, &self.network).ok()).unwrap_or_default();
+        // The record as read.
+        Ok(Some(OnChainRecord { schema: seen.schema, commitment: seen.commitment, signer_address, depth, paid_to: seen.paid_to }))
+    }
+
+    // Pay the minimum to the other bank's wallet with the introduction's commitment.
+    async fn write_introduction(&self, to_address: &str, commitment: &str) -> Result<TxReference> {
+        // The same notary write, paid to the other wallet instead of this one.
+        self.write_notary_to(IntroductionRecord::SCHEMA_V1, commitment, to_address).await
+    }
+
+    // This node's wallet.
+    fn wallet_address(&self) -> Option<String> {
+        // The address derived from its key.
+        Some(self.wallet.address.clone())
+    }
+
+    // The records of this schema the follower saw paid to this node's wallet.
+    async fn records_paid_to_me(&self, schema: &str) -> Result<Vec<(String, OnChainRecord)>> {
+        // Each one, with its signer's address.
+        Ok(self.follower.records_paid_to(&self.wallet.address, schema).into_iter().map(|(seen, depth)| {
+            // The signer's key as bytes.
+            let key = hex::decode(&seen.signer_key).ok().and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+            // Its address on this network.
+            let signer_address = key.and_then(|key| wallet::enterprise_address(&key, &self.network).ok()).unwrap_or_default();
+            // The transaction id and the record.
+            (seen.tx_id.clone(), OnChainRecord { schema: seen.schema, commitment: seen.commitment, signer_address, depth, paid_to: seen.paid_to })
+        }).collect())
     }
 
     /// Confirmation via the chain-sync follower: real depth

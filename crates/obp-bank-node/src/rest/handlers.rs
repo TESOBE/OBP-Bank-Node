@@ -36,7 +36,7 @@ use crate::settlement_store::SettlementRow;
 
 /// Build an OBP-style error response: an HTTP status plus an [`ErrorBody`]
 /// carrying the OBP error code and a human-readable message.
-fn error(status: StatusCode, error_code: &str, message: impl Into<String>) -> Response {
+pub(crate) fn error(status: StatusCode, error_code: &str, message: impl Into<String>) -> Response {
     (
         status,
         Json(ErrorBody {
@@ -65,7 +65,7 @@ fn known_host<'a>(state: &'a BankNodeState, obp_host: &str) -> Result<&'a HostSt
 /// The OBP host and bank named in a `/hosts/HOST/banks/BANK_ID/...` URL, when BANK_ID is this node's bank on that OBP host; otherwise the 404 to answer with.
 // The error side is a ready-made response; handlers return it as it is, so its size does not matter.
 #[allow(clippy::result_large_err)]
-fn bank_on_host<'a>(state: &'a BankNodeState, obp_host: &str, bank_id: &str) -> Result<&'a HostState, Response> {
+pub(crate) fn bank_on_host<'a>(state: &'a BankNodeState, obp_host: &str, bank_id: &str) -> Result<&'a HostState, Response> {
     // The OBP host first: an unknown one is its own 404.
     let host_state = known_host(state, obp_host)?;
     // The node serves one bank on each OBP host.

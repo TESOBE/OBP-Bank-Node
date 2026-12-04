@@ -27,7 +27,7 @@ use std::path::Path;
 
 use chrono::Utc;
 
-use obp_blockchain::cardano::follower::{FollowerSnapshot, StoredPayment, StoredPoint};
+use obp_blockchain::cardano::follower::{FollowerSnapshot, StoredPayment, StoredPoint, StoredRecord};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
 
@@ -286,6 +286,23 @@ impl SettlementStore {
             )",
         )
         .execute(pool)
+        .await?;
+        // Every Open Corridor record the chain follower has seen, any bank's, so a promise can be checked after a restart.
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS chain_records (
+                tx_id       TEXT PRIMARY KEY,
+                schema      TEXT NOT NULL,
+                commitment  TEXT NOT NULL,
+                signer_key  TEXT NOT NULL,
+                paid_to     TEXT NOT NULL DEFAULT '',
+                height      INTEGER NOT NULL,
+                slot        INTEGER NOT NULL,
+                seen_at     TEXT NOT NULL
+            )",
+        )
+        // On the same pool.
+        .execute(pool)
+        // Wait for it.
         .await?;
         Ok(())
     }
@@ -789,7 +806,17 @@ impl obp_blockchain::cardano::follower::FollowerStore for SettlementStore {
                 slot: slot as u64,
             })
             .collect();
-        Ok(FollowerSnapshot { points, payments })
+        // The records seen before, oldest first.
+        let record_rows: Vec<(String, String, String, String, String, i64, i64)> = sqlx::query_as("SELECT tx_id, schema, commitment, signer_key, paid_to, height, slot FROM chain_records ORDER BY slot")
+            // From this store.
+            .fetch_all(&self.pool)
+            // Wait for them.
+            .await
+            // As a follower store error.
+            .map_err(store_error)?;
+        // Into records.
+        let records = record_rows.into_iter().map(|(tx_id, schema, commitment, signer_key, paid_to, height, slot)| StoredRecord { tx_id, schema, commitment, signer_key, paid_to, height: height as u64, slot: slot as u64 }).collect();
+        Ok(FollowerSnapshot { points, payments, records })
     }
 
     async fn save_points(&self, points: &[StoredPoint]) -> obp_blockchain::Result<()> {
@@ -842,6 +869,37 @@ impl obp_blockchain::cardano::follower::FollowerStore for SettlementStore {
             None => sqlx::query("DELETE FROM chain_payments"),
         };
         q.execute(&self.pool).await.map_err(store_error)?;
+        Ok(())
+    }
+
+    // Insert or replace the record for its transaction.
+    async fn save_record(&self, r: &StoredRecord) -> obp_blockchain::Result<()> {
+        // A block read again replaces what it said before.
+        sqlx::query("INSERT INTO chain_records (tx_id, schema, commitment, signer_key, paid_to, height, slot, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tx_id) DO UPDATE SET schema = excluded.schema, commitment = excluded.commitment, signer_key = excluded.signer_key, paid_to = excluded.paid_to, height = excluded.height, slot = excluded.slot")
+            // The values, in order.
+            .bind(&r.tx_id).bind(&r.schema).bind(&r.commitment).bind(&r.signer_key).bind(&r.paid_to).bind(r.height as i64).bind(r.slot as i64).bind(Utc::now().to_rfc3339())
+            // Run it.
+            .execute(&self.pool)
+            // Wait for it.
+            .await
+            // As a follower store error.
+            .map_err(store_error)?;
+        // Done.
+        Ok(())
+    }
+
+    // A rollback: forget records after the slot, or all of them for None.
+    async fn drop_records_after(&self, slot: Option<u64>) -> obp_blockchain::Result<()> {
+        // Which rows go.
+        let q = match slot {
+            // Those in later blocks.
+            Some(cut) => sqlx::query("DELETE FROM chain_records WHERE slot > ?").bind(cut as i64),
+            // All of them.
+            None => sqlx::query("DELETE FROM chain_records"),
+        };
+        // Run it.
+        q.execute(&self.pool).await.map_err(store_error)?;
+        // Done.
         Ok(())
     }
 }
