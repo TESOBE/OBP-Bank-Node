@@ -66,9 +66,14 @@ table.details th { width: 14rem; }
 .tag.exception { background: #fbe9e7; }
 .tag.ada_settlement { background: #fff4d6; }
 .tag.other { background: #eef0f3; }
+.tag.introduction { background: #ece8fb; }
+.tag.two-way { background: #e8f3ec; }
+.tag.one-way { background: #fff4d6; }
+.intro-two-way { stroke: #1d2229; stroke-width: 2; }
+.intro-one-way { stroke: #1d2229; stroke-width: 2; stroke-dasharray: 6 5; }
 
-ul.plain { padding-left: 1.2rem; max-width: 60rem; }
-ul.plain li { margin: .3rem 0; }
+ul.plain, ol.plain { padding-left: 1.2rem; max-width: 60rem; }
+ul.plain li, ol.plain li { margin: .3rem 0; }
 
 form.filters { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; margin-bottom: .75rem; }
 label { font-size: .8rem; color: var(--dim); display: flex; flex-direction: column; gap: .15rem; }

@@ -33,6 +33,8 @@ use crate::store::{RecordFilter, Store};
 const INDEX_HTML: &str = include_str!("static/index.html");
 // Promises per day and wallet.
 const PROMISES_HTML: &str = include_str!("static/promises.html");
+// Introductions: which wallets set up a relationship, and whether it was answered.
+const INTRODUCTIONS_HTML: &str = include_str!("static/introductions.html");
 // Settlements: who paid whom, and per day.
 const SETTLEMENTS_HTML: &str = include_str!("static/settlements.html");
 // The list of records.
@@ -41,7 +43,7 @@ const RECORDS_HTML: &str = include_str!("static/records.html");
 const RECORD_HTML: &str = include_str!("static/record.html");
 // The wallets.
 const WALLETS_HTML: &str = include_str!("static/wallets.html");
-// Checking a reveal.
+// Checking a record's details.
 const VERIFY_HTML: &str = include_str!("static/verify.html");
 // Help.
 const HELP_HTML: &str = include_str!("static/help.html");
@@ -75,13 +77,15 @@ pub fn router(state: AppState) -> Router {
         .route("/promises", get(|| async { Html(PROMISES_HTML) }))
         // Settlements.
         .route("/settlements", get(|| async { Html(SETTLEMENTS_HTML) }))
+        // Introductions.
+        .route("/introductions", get(|| async { Html(INTRODUCTIONS_HTML) }))
         // The records.
         .route("/records", get(|| async { Html(RECORDS_HTML) }))
         // One record.
         .route("/record", get(|| async { Html(RECORD_HTML) }))
         // The wallets.
         .route("/wallets", get(|| async { Html(WALLETS_HTML) }))
-        // Checking a reveal.
+        // Checking a record's details.
         .route("/verify", get(|| async { Html(VERIFY_HTML) }))
         // Help.
         .route("/help", get(|| async { Html(HELP_HTML) }))
@@ -103,9 +107,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/wallets", get(wallets))
         // ADA settlements between wallets.
         .route("/api/flows", get(flows))
+        // Every introduction, oldest first.
+        .route("/api/introductions", get(introductions))
         // Records of one kind per day and wallet.
         .route("/api/days/wallets", get(days_by_wallet))
-        // Check a reveal against a commitment.
+        // Check given details and salt against a record's commitment.
         .route("/api/verify", post(verify))
         // Every handler gets the state.
         .with_state(state)
@@ -147,7 +153,7 @@ async fn record(State(state): State<AppState>, Path(tx_id): Path<String>) -> Res
         // Found.
         Ok(Some(record)) => Json(record).into_response(),
         // Not read (yet).
-        Ok(None) => (StatusCode::NOT_FOUND, Json(json!({"error": "No Open Corridor record with this transaction id has been read from the chain."}))).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, Json(json!({"error": "This observer has not read an Open Corridor record with this transaction id. Check the id, or wait until the observer has caught up with the chain."}))).into_response(),
         // A store problem.
         Err(error) => failure(error),
     }
@@ -170,6 +176,17 @@ async fn flows(State(state): State<AppState>) -> Response {
     match state.store.flows().await {
         // The list.
         Ok(flows) => Json(json!({"flows": flows})).into_response(),
+        // A store problem.
+        Err(error) => failure(error),
+    }
+}
+
+// Every introduction, oldest first, with its block time.
+async fn introductions(State(state): State<AppState>) -> Response {
+    // Ask the store.
+    match state.store.introductions().await {
+        // Each with its time.
+        Ok(found) => Json(json!({"introductions": found.iter().map(|introduction| json!({"tx_id": introduction.tx_id, "from": introduction.from, "to": introduction.to, "slot": introduction.slot, "block_time": slot_time(introduction.slot, &state.network)})).collect::<Vec<_>>()})).into_response(),
         // A store problem.
         Err(error) => failure(error),
     }
@@ -228,16 +245,16 @@ async fn verify(State(state): State<AppState>, Json(request): Json<VerifyRequest
             // A record with a commitment.
             Ok(Some(record)) if record.commitment.is_some() => record.commitment.unwrap_or_default(),
             // A record without one, such as an ADA settlement.
-            Ok(Some(_)) => return (StatusCode::BAD_REQUEST, Json(json!({"error": "This record has no commitment: only promises, settlement records and exceptions do."}))).into_response(),
+            Ok(Some(_)) => return (StatusCode::BAD_REQUEST, Json(json!({"error": "This record has no fingerprint to check. Only promises, settlement records and exceptions have one."}))).into_response(),
             // No such record.
-            Ok(None) => return (StatusCode::NOT_FOUND, Json(json!({"error": "No Open Corridor record with this transaction id has been read from the chain."}))).into_response(),
+            Ok(None) => return (StatusCode::NOT_FOUND, Json(json!({"error": "This observer has not read an Open Corridor record with this transaction id. Check the id, or wait until the observer has caught up with the chain."}))).into_response(),
             // A store problem.
             Err(error) => return failure(error),
         },
         // Given directly.
         (_, Some(commitment)) if !commitment.trim().is_empty() => commitment.trim().to_lowercase(),
         // Neither.
-        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error": "Give a transaction id or a commitment."}))).into_response(),
+        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error": "Fill in the record's transaction id, or its fingerprint."}))).into_response(),
     };
     // The nodes hash the salt's and the preimage's bytes as text.
     let computed = compute_commitment(request.preimage.as_bytes(), request.salt.as_bytes());

@@ -25,12 +25,13 @@ On the first run it reads preprod from 14 June 2026, the day the nodes started w
 - `/` Public Information: how many records of each type there are.
 - `/promises` Promises per day, split by the wallet that made them, and a table per wallet. A promise names no other bank, so promises are kept apart from settlements.
 - `/settlements` Money actually moving between banks in ADA: who paid whom, settlements per day by paying wallet, and a table per wallet.
+- `/introductions` Which wallets have introduced themselves to each other, whether each introduction was answered, and how long that took: a graph and a table by pair of wallets.
 - `/records` Every record, filtered by kind or wallet. Each opens `/record?tx=…` with everything it shows, including its metadata exactly as on the chain.
 - `/wallets` What the chain shows about each wallet.
-- `/verify` Check given details (the preimage) and a salt against a record's commitment, as the receiving bank's node does.
+- `/verify` Check hashed details: if a bank gives you a record's details (the preimage) and salt, check that they give the commitment on the chain, as the receiving bank's node does.
 - `/help` What it is, what each part of a record tells people, what stays private, and its settings.
 
-The pages read JSON from `/api/status`, `/api/records`, `/api/records/{tx_id}`, `/api/wallets`, `/api/flows`, `/api/days/wallets?kind=…` and `POST /api/verify`. `/alive` and `/health` are for monitoring.
+The pages read JSON from `/api/status`, `/api/records`, `/api/records/{tx_id}`, `/api/wallets`, `/api/flows`, `/api/days/wallets?kind=…`, `/api/introductions` and `POST /api/verify`. `/alive` and `/health` are for monitoring.
 
 ## Settings
 

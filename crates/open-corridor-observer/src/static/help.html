@@ -29,7 +29,7 @@
           <tr class="public"><td>Block time</td><td>every record</td><td>When the record was added to the chain, to within a few seconds.</td></tr>
           <tr class="public"><td>Node's own time</td><td>promises, settlement records and exceptions</td><td>The exact moment the bank's node wrote the record, to a billionth of a second. It shows when the bank handled the payment more precisely than the block time does.</td></tr>
           <tr class="public"><td>Type of record</td><td>every record</td><td>Whether it is a promise, a settlement, an exception or an introduction. Counting them shows how many payments each wallet sends, settles and fails, day by day.</td></tr>
-          <tr class="public"><td>Commitment</td><td>promises, settlement records and exceptions</td><td>A fingerprint of the payment details. On its own it gives nothing away, because it is made from the details and a secret random value, the salt. Someone who is given both can check that they match, on the <a href="/verify">Check a reveal</a> page.</td></tr>
+          <tr class="public"><td>Commitment</td><td>promises, settlement records and exceptions</td><td>A fingerprint of the payment details. On its own it gives nothing away, because it is made from the details and a secret random value, the salt. Someone who is given both can check that they match, on the <a href="/verify">Check hashed details</a> page.</td></tr>
           <tr class="public"><td>Money left in the wallet</td><td>every record</td><td>Each record sends the rest of the wallet's money back to the wallet. So each record shows roughly how much the wallet holds, and how that changes over time.</td></tr>
           <tr class="public"><td>Fee</td><td>every record</td><td>What the bank paid to add the record to the chain. It tells little.</td></tr>
           <tr class="public"><td>Who was paid, and how much</td><td>ADA settlements</td><td>When two banks settle in ADA, the chain shows which wallet paid which, and how much. That amount is the total one bank owed the other after their payments were added up, not any single payment.</td></tr>
@@ -55,9 +55,10 @@
         <li><a href="/">Public Information</a>: how many records of each type there are.</li>
         <li><a href="/promises">Promises</a>: how many promises each wallet made each day, as a chart and a table.</li>
         <li><a href="/settlements">Settlements</a>: money actually moving between banks in ADA: who paid whom, and how many settlements each wallet paid each day.</li>
+        <li><a href="/introductions">Introductions</a>: which wallets have introduced themselves to each other, whether each introduction was answered, and how long that took.</li>
         <li><a href="/records">Records</a>: every record, filtered by kind or wallet. Each opens a page with everything it shows, including its metadata exactly as on the chain.</li>
         <li><a href="/wallets">Wallets</a>: what the chain shows about each wallet.</li>
-        <li><a href="/verify">Check a reveal</a>: check given details and a salt against a record's commitment.</li>
+        <li><a href="/verify">Check hashed details</a>: if a bank gives you a record's details and salt, check that they are exactly what it wrote to the chain.</li>
       </ul>
     </section>
     <section>

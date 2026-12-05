@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  Copyright (C) 2025-2026 TESOBE GmbH
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Licensed under the GNU Affero General Public License v3 or later: see the LICENSE and NOTICE files.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Corridor introductions</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header></header>
+  <main>
+    <section>
+      <h2>Introductions</h2>
+      <p class="hint">Before two banks pay each other, each tells the other, on the chain, which wallet it signs with. One bank's wallet pays the other's the minimum amount, with only a fingerprint of the details. When the other bank has checked it and accepts it, it sends an introduction back. So anyone can see which wallets have set up a relationship, whether it was answered, and when, but not which banks they are. Each wallet keeps the same colour on every page.</p>
+      <p id="introductions-summary"></p>
+      <div id="introductions-graph"></div>
+    </section>
+    <section>
+      <h2>By pair of wallets</h2>
+      <p class="hint">The first introduction between two wallets, and the first one back, which answers it. "Took" is the time between them.</p>
+      <div id="introductions-table"></div>
+    </section>
+  </main>
+  <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
+  <script src="/app.js"></script>
+  <script>startPage('Open Corridor introductions', renderIntroductions);</script>
+</body>
+</html>

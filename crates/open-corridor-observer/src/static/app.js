@@ -7,7 +7,7 @@
 
 const LOGO = '<svg width="28" height="28" viewBox="0 439 127 127" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Open Bank Project"><path d="M126.423 502.211C126.423 514.713 122.716 526.935 115.77 537.33C108.824 547.725 98.9518 555.827 87.4014 560.611C75.8511 565.396 63.1414 566.647 50.8795 564.208C38.6177 561.769 27.3545 555.749 18.5142 546.909C9.67395 538.068 3.65365 526.805 1.21462 514.543C-1.22441 502.282 0.027385 489.572 4.81171 478.021C9.59603 466.471 17.698 456.599 28.0931 449.653C38.4881 442.707 50.7094 439 63.2115 439C71.5129 438.999 79.7332 440.633 87.403 443.809C95.0727 446.985 102.042 451.641 107.912 457.511C113.782 463.381 118.438 470.35 121.614 478.02C124.79 485.69 126.424 493.91 126.423 502.211" fill="#51B265"/><path d="M89.3142 499.53C106.578 469.465 82.4636 462.82 82.4636 462.82C56.3139 454.991 39.1581 469.896 39.1581 469.896C26.6704 478.704 26.7976 500.235 26.7976 500.235C25.5939 527.852 42.1038 536.631 42.1038 536.631C42.1038 536.631 62.0684 550.489 87.9049 539.821C113.741 529.154 89.3534 499.51 89.3534 499.51L89.3142 499.53ZM77.2767 529.643C58.1342 531.953 49.8743 526.306 49.8743 526.306C49.8743 526.306 40.3227 520.591 40.0291 504.834C39.7355 489.078 43.5718 484.498 43.5718 484.498C45.9896 480.607 49.6165 477.616 53.8966 475.983C63.2917 472.372 73.8612 474.104 73.8612 474.104C73.8612 474.104 89.5197 475.249 79.4787 489.939C79.4787 489.939 59.8371 475.425 51.2445 490.996C51.2445 490.996 45.3725 503.171 53.6128 513.906C61.8531 524.642 80.7608 509.16 80.7608 509.16C80.7608 509.16 96.4682 527.343 77.3159 529.643H77.2767ZM71.4439 500.009L63.1547 504.903C60.6102 501.125 63.1058 496.222 63.1058 496.222L71.4439 500.009Z" fill="white"/></svg>';
 
-const PAGES = [['/', 'Public Information'], ['/promises', 'Promises'], ['/settlements', 'Settlements'], ['/records', 'Records'], ['/wallets', 'Wallets'], ['/verify', 'Check a reveal'], ['/help', 'Help']];
+const PAGES = [['/', 'Public Information'], ['/promises', 'Promises'], ['/settlements', 'Settlements'], ['/introductions', 'Introductions'], ['/records', 'Records'], ['/wallets', 'Wallets'], ['/verify', 'Check hashed details'], ['/help', 'Help']];
 
 const KIND_NAMES = { promise: 'Promise', settlement_record: 'Settlement record', exception: 'Exception', ada_settlement: 'ADA settlement', introduction: 'Introduction', other: 'Other' };
 const KINDS = Object.keys(KIND_NAMES);
@@ -102,7 +102,7 @@ function showError(error) {
 async function renderOverview() {
   const { wallets } = await getJson('/api/wallets');
   const counts = STATUS.counts || {};
-  const pageFor = kind => ({ promise: '/promises', ada_settlement: '/settlements' }[kind] || `/records?kind=${kind}`);
+  const pageFor = kind => ({ promise: '/promises', ada_settlement: '/settlements', introduction: '/introductions' }[kind] || `/records?kind=${kind}`);
   document.getElementById('cards').innerHTML = KINDS.filter(kind => kind !== 'other' || counts.other).map(kind => `<a class="card" href="${pageFor(kind)}" style="text-decoration:none;color:inherit"><div class="number">${count(counts[kind])}</div><div class="label">${KIND_NAMES[kind]}s</div></a>`).join('') + `<a class="card" href="/wallets" style="text-decoration:none;color:inherit"><div class="number">${count(wallets.length)}</div><div class="label">Wallets</div></a>`;
 }
 
@@ -214,6 +214,80 @@ function renderNetwork(wallets, flows) {
   box.innerHTML = `<svg viewBox="0 0 ${size} ${size}" width="100%" style="max-width:${size}px" role="img" aria-label="Wallets and the ADA settlements between them"><defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/></marker></defs>${arrows}${circles}</svg>`;
 }
 
+// ---- Introductions ----
+
+// How long between two slots, in words.
+function took(seconds) {
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 172800) return `${Math.round(seconds / 3600)} h`;
+  return `${Math.round(seconds / 86400)} days`;
+}
+
+// Introductions paired up by wallet: the first one between two wallets, and the first one back, which answers it.
+function pairIntroductions(introductions) {
+  const pairs = new Map();
+  for (const intro of introductions) {
+    const key = [intro.from, intro.to].sort().join('|');
+    const pair = pairs.get(key);
+    if (!pair) pairs.set(key, { first: intro, answer: null, more: 0 });
+    else if (!pair.answer && intro.from === pair.first.to) pair.answer = intro;
+    else pair.more += 1;
+  }
+  return [...pairs.values()];
+}
+
+async function renderIntroductions() {
+  const [{ wallets }, { introductions }, { flows }] = await Promise.all([getJson('/api/wallets'), getJson('/api/introductions'), getJson('/api/flows')]);
+  const colours = walletColours(wallets.map(w => w.address));
+  const pairs = pairIntroductions(introductions);
+  const graphBox = document.getElementById('introductions-graph'), tableBox = document.getElementById('introductions-table');
+  if (!pairs.length) { graphBox.innerHTML = '<p class="hint">No introduction has been read yet.</p>'; tableBox.innerHTML = ''; return; }
+  const settledBetween = (a, b) => flows.filter(f => (f.from === a && f.to === b) || (f.from === b && f.to === a)).reduce((n, f) => n + f.count, 0);
+  const twoWay = pairs.filter(p => p.answer).length;
+  document.getElementById('introductions-summary').textContent = `${count(pairs.length)} pairs of wallets introduced: ${count(twoWay)} answered both ways, ${count(pairs.length - twoWay)} one way so far.`;
+
+  // The graph: wallets in a circle, a solid line for a pair introduced both ways, a dashed arrow for one way.
+  const involved = wallets.map(w => w.address).filter(a => pairs.some(p => p.first.from === a || p.first.to === a));
+  const size = 520, centre = size / 2, radius = involved.length === 1 ? 0 : 175, r = 22;
+  const place = {};
+  involved.forEach((address, index) => {
+    const angle = (2 * Math.PI * index) / involved.length - Math.PI / 2;
+    place[address] = [centre + radius * Math.cos(angle), centre + radius * Math.sin(angle)];
+  });
+  const towards = ([x, y], [tx, ty], by) => { const d = Math.hypot(tx - x, ty - y) || 1; return [x + (tx - x) * by / d, y + (ty - y) * by / d]; };
+  const lines = pairs.filter(p => place[p.first.from] && place[p.first.to]).map(p => {
+    const [x1, y1] = towards(place[p.first.from], place[p.first.to], r + 2), [x2, y2] = towards(place[p.first.to], place[p.first.from], r + 4);
+    const title = p.answer ? `introduced both ways; answered after ${took(p.answer.slot - p.first.slot)}` : 'introduced one way, not answered yet';
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${p.answer ? 'intro-two-way' : 'intro-one-way'}" marker-end="url(#intro-arrow)"${p.answer ? ' marker-start="url(#intro-arrow-back)"' : ''}><title>${title}</title></line>`;
+  }).join('');
+  const circles = involved.map(address => {
+    const [x, y] = place[address];
+    // The label goes above a circle in the top half and below one in the bottom half, away from the lines in the middle.
+    const labelY = y < centre - 1 ? y - r - 8 : y + r + 16;
+    return `<a href="/records?wallet=${encodeURIComponent(address)}"><circle class="net-wallet" cx="${x}" cy="${y}" r="${r}" style="stroke:${colours[address] || OTHER_COLOUR};stroke-width:3"><title>${esc(address)}</title></circle></a><text x="${x}" y="${labelY}" text-anchor="middle" class="mono">${esc(short(address, 8))}</text>`;
+  }).join('');
+  graphBox.innerHTML = `<svg viewBox="0 0 ${size} ${size}" width="100%" style="max-width:${size}px" role="img" aria-label="Wallets and the introductions between them"><defs>
+      <marker id="intro-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2229"/></marker>
+      <marker id="intro-arrow-back" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#1d2229"/></marker>
+    </defs>${lines}${circles}</svg>
+    <div class="legend"><span><svg width="34" height="8"><line x1="0" y1="4" x2="34" y2="4" class="intro-two-way"/></svg> both ways</span><span><svg width="34" height="8"><line x1="0" y1="4" x2="34" y2="4" class="intro-one-way"/></svg> one way so far</span></div>`;
+
+  // The table: one row per pair, newest first.
+  const rows = pairs.slice().reverse().map(p => {
+    const settled = settledBetween(p.first.from, p.first.to);
+    return `<tr>
+      <td><i class="swatch" style="background:${colours[p.first.from] || OTHER_COLOUR}"></i>${walletLink(p.first.from)}</td>
+      <td><i class="swatch" style="background:${colours[p.first.to] || OTHER_COLOUR}"></i>${walletLink(p.first.to)}</td>
+      <td>${esc(when(p.first.block_time))}<div>${txLink(p.first.tx_id)}</div></td>
+      <td>${p.answer ? `${esc(when(p.answer.block_time))}<div>${txLink(p.answer.tx_id)}</div>` : ''}</td>
+      <td class="num">${p.answer ? took(p.answer.slot - p.first.slot) : ''}</td>
+      <td><span class="tag ${p.answer ? 'two-way' : 'one-way'}">${p.answer ? 'both ways' : 'one way'}</span>${p.more ? `<div class="hint">${p.more} more between them</div>` : ''}</td>
+      <td class="num">${settled ? count(settled) : ''}</td>
+    </tr>`;
+  }).join('');
+  tableBox.innerHTML = `<table><thead><tr><th>Introduced by</th><th>To</th><th>Introduced</th><th>Answered</th><th class="num">Took</th><th>Status</th><th class="num">ADA settlements between them</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 // ---- Records ----
 
 let recordsShown = [];
@@ -266,7 +340,7 @@ async function renderRecord() {
     ['Paid', ada(r.lovelace_sent)],
     ['Left with sender', ada(r.sender_left_lovelace)],
     ['Fee', ada(r.fee_lovelace)],
-    ['Commitment', r.commitment ? `<span class="mono">${esc(r.commitment)}</span>${copyButton(r.commitment)} <a href="/verify?tx=${encodeURIComponent(r.tx_id)}">check a reveal</a>` : ''],
+    ['Commitment', r.commitment ? `<span class="mono">${esc(r.commitment)}</span>${copyButton(r.commitment)} <a href="/verify?tx=${encodeURIComponent(r.tx_id)}">check its hashed details</a>` : ''],
     ['Idempotency key', r.idempotency_key ? `<span class="mono">${esc(r.idempotency_key)}</span>` : ''],
   ].filter(([, value]) => value);
   const outputs = r.outputs.map(o => `<tr><td class="mono">${esc(o.address)}</td><td class="num">${ada(o.lovelace)}</td><td>${o.address === r.sender ? 'back to the sender' : 'to another wallet'}</td></tr>`).join('');
@@ -299,7 +373,7 @@ function slotTime(slot) {
   return new Date((SLOT_ZERO[STATUS.network] + slot) * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
 }
 
-// ---- Check a reveal ----
+// ---- Check hashed details ----
 
 function setUpVerify() {
   const params = new URLSearchParams(location.search);
@@ -310,8 +384,10 @@ function setUpVerify() {
     try {
       const answer = await getJson('/api/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tx_id: document.getElementById('tx').value.trim() || null, commitment: document.getElementById('commitment').value.trim() || null, preimage: document.getElementById('preimage').value, salt: document.getElementById('salt').value }) });
       out.className = `result ${answer.matches ? 'ok' : 'bad'}`;
-      out.innerHTML = answer.matches ? `<b>They match.</b> The salt and details give the commitment on the chain, so these are the details the bank committed to.` : `<b>They do not match.</b> The details or the salt differ from what the bank committed to, even by one character.`;
-      out.innerHTML += `<table class="details" style="margin-top:.5rem"><tr><th>On the chain</th><td class="mono">${esc(answer.commitment)}</td></tr><tr><th>From what you gave</th><td class="mono">${esc(answer.computed)}</td></tr></table>`;
+      out.innerHTML = answer.matches
+        ? `<p><b>They match.</b> These details and this salt give exactly the fingerprint on the chain. So these are the details the bank wrote to the chain, and they have not been changed since.</p>`
+        : `<p><b>They do not match.</b> The details or the salt are not exactly what the bank used.</p><p>Check that you pasted both in full, with nothing added or left out, not even a space or a line break. If they still do not match, these are not the details of this record.</p>`;
+      out.innerHTML += `<table class="details" style="margin-top:.5rem"><tr><th>Fingerprint on the chain</th><td class="mono">${esc(answer.commitment)}</td></tr><tr><th>Fingerprint of what you pasted</th><td class="mono">${esc(answer.computed)}</td></tr></table>`;
     } catch (error) {
       out.className = 'result bad';
       out.textContent = error.message;

@@ -8,27 +8,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Check a reveal</title>
+  <title>Check hashed details</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header></header>
   <main>
     <section>
-      <h2>Check a reveal</h2>
-      <p class="hint">A promise, settlement record or exception is a SHA-256 over a salt and the details, in that order. The two banks in a payment keep both. If one of them gives you the details and the salt, you can check here that they are what the bank committed to on the chain, as the receiving bank's node does. What you type is sent to this observer, which checks it and keeps nothing.</p>
+      <h2>Check hashed details</h2>
+      <p>Promises, settlement records and exceptions do not show their details on the chain. They show only a fingerprint: a code made from the details and a secret random code called the salt. The two banks in the payment keep the details and the salt.</p>
+      <p>If one of those banks gives you the details and the salt, you can check here that they are exactly what the bank wrote to the chain. Nobody can make a different set of details that gives the same fingerprint.</p>
+      <h3>What to do</h3>
+      <ol class="plain">
+        <li>Fill in the record's transaction id. You can find it on the <a href="/records">Records</a> page, or ask the bank. If you came here from a record, it is filled in already.</li>
+        <li>Paste the details, exactly as the bank gave them to you. Every character counts, including spaces, so copy them rather than typing them.</li>
+        <li>Paste the salt.</li>
+        <li>Press Check.</li>
+      </ol>
       <form id="verify-form">
-        <p><label>Transaction id of the record <input id="tx" class="wide" placeholder="the record's Cardano transaction id"></label></p>
-        <p><label>or the commitment itself <input id="commitment" class="wide" placeholder="64 hex characters"></label></p>
-        <p><label>Details, exactly as hashed (the preimage) <textarea id="preimage" placeholder="{…}"></textarea></label></p>
-        <p><label>Salt <input id="salt" class="wide"></label></p>
+        <p><label>1. The record's transaction id <input id="tx" class="wide" placeholder="for example 4a4d71bc42f8f00c3e3a17853b8ea848481dd45bab6395fcbfe30a7d07502ae3"></label></p>
+        <details><summary class="hint">No transaction id? Use the fingerprint instead.</summary>
+          <p><label>The fingerprint (64 letters and numbers) <input id="commitment" class="wide"></label></p>
+        </details>
+        <p><label>2. The details <textarea id="preimage" placeholder="Paste them here, exactly as the bank gave them to you."></textarea></label></p>
+        <p><label>3. The salt <input id="salt" class="wide" placeholder="Paste it here."></label></p>
         <button type="submit">Check</button>
       </form>
       <div id="verify-result"></div>
+      <p class="hint">What you paste is sent to this observer to be checked. It is not stored.</p>
     </section>
   </main>
   <footer><p>Open Corridor observer. It reads only the public chain. &copy; <a href="https://www.tesobe.com" target="_blank" rel="noopener">TESOBE GmbH</a> 2026</p></footer>
   <script src="/app.js"></script>
-  <script>setUpVerify(); startPage('Check a reveal', async () => {}, 0);</script>
+  <script>setUpVerify(); startPage('Check hashed details', async () => {}, 0);</script>
 </body>
 </html>

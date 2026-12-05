@@ -75,6 +75,19 @@ pub struct Flow {
     pub lovelace: u64,
 }
 
+// One introduction: a wallet paying another the minimum, with only a fingerprint of the details.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Introduction {
+    // Its transaction.
+    pub tx_id: String,
+    // The slot of its block.
+    pub slot: u64,
+    // The introducing wallet.
+    pub from: String,
+    // The wallet introduced to.
+    pub to: String,
+}
+
 // Records of one kind that one wallet signed in one block-time day.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct WalletDayCount {
@@ -258,6 +271,13 @@ impl Store {
             // For how much.
             wallet.lovelace_received = row.get::<i64, _>("lovelace") as u64;
         }
+        // A wallet that has only ever been introduced to is still a wallet the public can see.
+        let introduced: Vec<String> = sqlx::query_scalar("SELECT DISTINCT recipient FROM records WHERE kind = 'introduction' AND recipient IS NOT NULL").fetch_all(&self.pool).await?;
+        // Each gets an entry if it has none.
+        for address in introduced {
+            // With nothing signed or received.
+            wallets.entry(address.clone()).or_insert_with(|| WalletSummary { address, ..Default::default() });
+        }
         // Each wallet's latest record shows what it had left.
         for wallet in wallets.values_mut() {
             // The latest record the wallet signed.
@@ -275,6 +295,14 @@ impl Store {
         let rows = sqlx::query("SELECT sender, recipient, COUNT(*) AS count, SUM(COALESCE(lovelace_sent, 0)) AS lovelace FROM records WHERE kind = 'ada_settlement' AND sender IS NOT NULL AND recipient IS NOT NULL GROUP BY sender, recipient ORDER BY count DESC").fetch_all(&self.pool).await?;
         // Into flows.
         Ok(rows.iter().map(|row| Flow { from: row.get("sender"), to: row.get("recipient"), count: row.get::<i64, _>("count") as u64, lovelace: row.get::<i64, _>("lovelace") as u64 }).collect())
+    }
+
+    // Every introduction, oldest first: which wallet introduced itself to which, and when.
+    pub async fn introductions(&self) -> anyhow::Result<Vec<Introduction>> {
+        // Introductions with both wallets known.
+        let rows = sqlx::query("SELECT tx_id, slot, sender, recipient FROM records WHERE kind = 'introduction' AND sender IS NOT NULL AND recipient IS NOT NULL ORDER BY slot, tx_id").fetch_all(&self.pool).await?;
+        // Into introductions.
+        Ok(rows.iter().map(|row| Introduction { tx_id: row.get("tx_id"), slot: row.get::<i64, _>("slot") as u64, from: row.get("sender"), to: row.get("recipient") }).collect())
     }
 
     // Records of one kind per day and signing wallet, by block time, for a network whose slot 0 was at this Unix time.
@@ -369,6 +397,16 @@ mod tests {
         assert_eq!((wallets[1].settlements_received, wallets[1].lovelace_received), (1, 5_000_000));
         // Both promises were in the first day after slot 0, by bank A.
         assert_eq!(store.days_by_wallet("promise", 0).await.unwrap(), vec![WalletDayCount { day: "1970-01-01".into(), wallet: "addr_a".into(), count: 2 }]);
+        // No introductions yet.
+        assert!(store.introductions().await.unwrap().is_empty());
+        // Bank C introduces itself to bank A.
+        store.save_block(&block(30, vec![record("i1", 30, "introduction", "addr_c", Some("addr_a"), None)]), &[Point { slot: 30, id: "block-30".into() }]).await.unwrap();
+        // It is listed, from C to A.
+        assert_eq!(store.introductions().await.unwrap(), vec![Introduction { tx_id: "i1".into(), slot: 30, from: "addr_c".into(), to: "addr_a".into() }]);
+        // Wallets A, B and C: B has signed nothing, but received a settlement.
+        assert_eq!(store.wallets().await.unwrap().len(), 3);
+        // Take the introduction away again for the checks below.
+        store.roll_back(Some(20), &[Point { slot: 20, id: "block-20".into() }]).await.unwrap();
         // One flow from A to B.
         assert_eq!(store.flows().await.unwrap(), vec![Flow { from: "addr_a".into(), to: "addr_b".into(), count: 1, lovelace: 5_000_000 }]);
         // The chain rolls back past slot 20.

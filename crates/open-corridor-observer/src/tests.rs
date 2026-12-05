@@ -82,7 +82,7 @@ async fn a_promise_never_shows_the_payment() {
     // The app.
     let (app, commitment) = app_with_one_promise().await;
     // Every JSON answer about the record.
-    for uri in ["/api/records", "/api/records/aa11", "/api/wallets", "/api/flows", "/api/days/wallets?kind=promise", "/api/days/wallets?kind=ada_settlement", "/api/status"] {
+    for uri in ["/api/records", "/api/records/aa11", "/api/wallets", "/api/flows", "/api/days/wallets?kind=promise", "/api/days/wallets?kind=ada_settlement", "/api/introductions", "/api/status"] {
         // Fetch it.
         let (status, body) = send(app.clone(), Request::get(uri).body(Body::empty()).unwrap()).await;
         // It answers.
@@ -134,7 +134,7 @@ async fn every_page_is_served() {
     // The app.
     let (app, _) = app_with_one_promise().await;
     // Each page and asset.
-    for uri in ["/", "/promises", "/settlements", "/records", "/record", "/wallets", "/verify", "/help", "/app.js", "/style.css", "/alive", "/health"] {
+    for uri in ["/", "/promises", "/settlements", "/introductions", "/records", "/record", "/wallets", "/verify", "/help", "/app.js", "/style.css", "/alive", "/health"] {
         // Fetch it.
         let (status, _) = send(app.clone(), Request::get(uri).body(Body::empty()).unwrap()).await;
         // It answers.
