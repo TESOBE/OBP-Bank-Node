@@ -29,7 +29,7 @@ use crate::cardano::follower::ChainFollower;
 use crate::cardano::ogmios::{map_ogmios, OgmiosClient};
 use crate::cardano::wallet::Wallet;
 use crate::cardano::{tx, CardanoBackend};
-use crate::settlement::{FxSource, SettlementBackend, SettlementInstruction, SettlementOutcome};
+use crate::settlement::{FxQuote, FxSource, RailAmount, SettlementBackend, SettlementInstruction, SettlementOutcome};
 use crate::{BlockchainError, ConfirmationStatus, Result, TxReference};
 
 /// Schema tag for the on-chain ADA settlement value tx's metadata. Public, so the Open Corridor observer reads the same tag.
@@ -37,6 +37,9 @@ pub const SCHEMA_ADA_SETTLEMENT: &str = "obp.settlement.ada.v1";
 
 /// 1 ADA = 1_000_000 lovelace.
 pub const LOVELACE_PER_ADA: u128 = 1_000_000;
+
+// What a settlement needs beyond the amount it pays: room for the transaction fee (about 0.2 ADA for a simple payment, so 0.5 leaves a margin) and for the change output, which must carry at least the minimum UTxO.
+pub const SETTLEMENT_OVERHEAD_LOVELACE: u64 = 500_000 + tx::MIN_UTXO_LOVELACE;
 
 /// ADA value-settlement backend. Holds an Ogmios connection, the bank's wallet
 /// (the payer), and an off-chain [`FxSource`] for settle-time rates.
@@ -245,6 +248,34 @@ impl SettlementBackend for CardanoAdaSettlement {
             asset_amount: lovelace.to_string(),
             fx: Some(quote),
         })
+    }
+
+    // The ADA this node's wallet holds: every UTxO at its address, added up. Tokens on the UTxOs are not counted.
+    async fn balance(&self) -> Result<Option<RailAmount>> {
+        // Every UTxO at the wallet's address. This scans the whole UTxO set, so it can take a minute or more.
+        let utxo_entries = self.ogmios.utxos_at(&self.wallet.address).await.map_err(map_ogmios)?;
+        // The lovelace on each.
+        let lovelace: u128 = tx::parse_utxos(&utxo_entries).iter().map(|utxo| u128::from(utxo.lovelace)).sum();
+        // In ADA's smallest unit.
+        Ok(Some(RailAmount { asset: "ADA".into(), smallest_units: lovelace, decimals: 6 }))
+    }
+
+    // The same settle-time rate `settle` sizes a transfer with.
+    async fn rate(&self, currency: &str) -> Result<Option<FxQuote>> {
+        // ADA priced in the currency.
+        Ok(Some(self.fx.quote("ADA", currency).await?))
+    }
+
+    // The lovelace a settlement of this net takes from the wallet: the transfer itself, never less than the minimum output, plus the fee and change allowance.
+    fn cost(&self, net_amount_minor: u128, rate: &FxQuote) -> Option<RailAmount> {
+        // The transfer, sized as `settle` sizes it.
+        let transfer = fiat_minor_to_lovelace(net_amount_minor, rate.minor_per_whole_asset).ok()?;
+        // A Cardano output carries at least the minimum.
+        let transfer = transfer.max(tx::MIN_UTXO_LOVELACE);
+        // Plus the fee and change allowance.
+        let total = u128::from(transfer) + u128::from(SETTLEMENT_OVERHEAD_LOVELACE);
+        // In ADA's smallest unit.
+        Some(RailAmount { asset: "ADA".into(), smallest_units: total, decimals: 6 })
     }
 
     /// Confirmation via the shared chain-sync follower (real depth, rollback

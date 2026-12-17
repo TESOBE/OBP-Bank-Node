@@ -1167,7 +1167,7 @@ fn reply_for_existing(
 /// units at `decimals` places. Assumes `decimals = 2` (KES-like currencies) —
 /// a documented limitation; per-currency exponent is on the list. Truncates
 /// beyond `decimals`.
-fn parse_minor_units(amount: &str, decimals: u32) -> Result<u128, String> {
+pub(crate) fn parse_minor_units(amount: &str, decimals: u32) -> Result<u128, String> {
     let amount = amount.trim();
     let (int_part, frac_part) = amount.split_once('.').unwrap_or((amount, ""));
     if int_part.is_empty() && frac_part.is_empty() {

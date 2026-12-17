@@ -89,6 +89,8 @@ pub struct BankNodeState {
     /// Identifies this run of the node on `/status`; new on every start.
     pub instance_id: String,
     pub started_at: std::time::Instant,
+    // Whether the settlement account can pay what the node owes.
+    pub capacity: Arc<crate::capacity::SettlementCapacity>,
 }
 
 impl BankNodeState {
@@ -131,6 +133,8 @@ pub fn build_router(state: BankNodeState) -> Router {
         // One received credit.
         .route(&format!("{BANK}/evidence/:transaction_request_id"), get(get_evidence))
         // The node itself, across its OBP hosts.
+        // Whether the node's settlement account can pay what it owes, for the whole node.
+        .route("/obp-bank-node/v5.1.0/settlement-capacity", get(settlement_capacity))
         .route("/obp-bank-node/v5.1.0/health", get(root_health))
         .route("/obp-bank-node/v5.1.0/status", get(root_status))
         // Same format as OBP-API's: see status_page.

@@ -663,6 +663,22 @@ fn evidence_view(rec: EvidenceRecord) -> EvidenceView {
     }
 }
 
+// Whether the node's settlement account can pay what it owes: the balance, everything owed with what paying it would take, and whether that is covered. An estimate that only informs.
+pub async fn settlement_capacity(State(state): State<BankNodeState>) -> Response {
+    // Build the report.
+    match state.capacity.report().await {
+        // The report.
+        Ok(report) => Json(report).into_response(),
+        // The stores could not be read.
+        Err(e) => {
+            // Say why in the log.
+            error!(error = %e, "settlement capacity report failed");
+            // And briefly to the caller.
+            error(StatusCode::INTERNAL_SERVER_ERROR, "OBP-BANK-NODE-PLATFORM-001", "failed to build the settlement capacity report")
+        }
+    }
+}
+
 pub async fn list_settlements(
     State(state): State<BankNodeState>,
     Path((obp_host, bank_id)): Path<(String, String)>,

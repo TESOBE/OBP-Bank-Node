@@ -415,6 +415,26 @@ impl OutboxStore {
         Ok(recs)
     }
 
+    // This node's outgoing payments that no settlement has covered yet, on every OBP host, oldest first: those already in the corridor (SUBMITTED, PROMISE_WRITTEN or REPORTED) with no settlement stamped on them.
+    pub async fn list_unsettled(&self) -> Result<Vec<OutboxRecord>, OutboxError> {
+        // In the corridor and not yet covered by a settlement.
+        let recs = sqlx::query_as::<_, OutboxRecord>(
+            "SELECT * FROM outbox WHERE status IN (?, ?, ?) AND settlement_id IS NULL ORDER BY created_at ASC",
+        )
+        // Sent to OBP-API.
+        .bind(status::SUBMITTED)
+        // Promised on the chain.
+        .bind(status::PROMISE_WRITTEN)
+        // Reported back to OBP-API.
+        .bind(status::REPORTED)
+        // Every matching row.
+        .fetch_all(&self.pool)
+        // Wait for the database.
+        .await?;
+        // The rows.
+        Ok(recs)
+    }
+
     /// Rows that still need work: status `INITIATED`, `SUBMITTED`, or
     /// `PROMISE_WRITTEN`, and either never attempted or last attempted before
     /// `cutoff` (RFC3339 UTC). Oldest first, capped at `limit`. The dispatcher

@@ -81,6 +81,19 @@ async fn router_with_chain(obp_base_url: &str, chain: Arc<obp_blockchain::mock::
         chain_health_url: None,
         instance_id: "test-instance".into(),
         started_at: std::time::Instant::now(),
+        // No settlement rail in these tests, so capacity is unknown.
+        capacity: Arc::new(crate::capacity::SettlementCapacity::new(
+            // No rail.
+            None,
+            // An empty settlement store.
+            SettlementStore::connect_in_memory().await.unwrap(),
+            // An empty outbox.
+            OutboxStore::connect_in_memory().await.unwrap(),
+            // No buffer.
+            0,
+            // Any interval.
+            std::time::Duration::from_secs(300),
+        )),
     };
     (build_router(state.clone()), state)
 }

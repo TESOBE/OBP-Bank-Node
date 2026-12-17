@@ -473,6 +473,38 @@ impl SettlementStore {
         .await?)
     }
 
+    // Settlements this node has been instructed to pay and has not paid yet, on every OBP host, oldest first: still SETTLING, or in ERROR. An ERROR that is not retryable may in fact have reached the chain, which an operator has to check.
+    pub async fn list_unpaid(&self) -> Result<Vec<SettlementRow>, OutboxError> {
+        // Claimed but not broadcast, or failed.
+        Ok(sqlx::query_as::<_, SettlementRow>(
+            "SELECT * FROM settlements WHERE status IN (?, ?) ORDER BY created_at ASC",
+        )
+        // In flight.
+        .bind(status::SETTLING)
+        // Failed.
+        .bind(status::ERROR)
+        // Every matching row.
+        .fetch_all(&self.pool)
+        // Wait for the database.
+        .await?)
+    }
+
+    // When this node last broadcast a settlement payment, so a balance read before then is out of date. None when it never has.
+    pub async fn last_paid_at(&self) -> Result<Option<String>, OutboxError> {
+        // The latest update of a row that was broadcast.
+        let latest: Option<(Option<String>,)> = sqlx::query_as("SELECT MAX(updated_at) FROM settlements WHERE status IN (?, ?)")
+            // Broadcast.
+            .bind(status::SUBMITTED)
+            // Final.
+            .bind(status::FINAL)
+            // One row at most.
+            .fetch_optional(&self.pool)
+            // Wait for the database.
+            .await?;
+        // The time, if there is one.
+        Ok(latest.and_then(|(at,)| at))
+    }
+
     /// The settlements of one bank on one OBP host, most recent first, for the south-side read API.
     pub async fn list(&self, obp_host: &str, bank_id: &str, limit: i64) -> Result<Vec<SettlementRow>, OutboxError> {
         Ok(sqlx::query_as::<_, SettlementRow>(

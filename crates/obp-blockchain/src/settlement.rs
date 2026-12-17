@@ -130,6 +130,50 @@ pub trait SettlementBackend: Send + Sync + 'static {
     async fn incoming_payment(&self, _tx_id: &str) -> Result<Option<IncomingPayment>> {
         Ok(None)
     }
+
+    // What this backend's own account holds now, in the asset it pays in. None when the rail cannot tell. It may be slow (a Cardano wallet lookup scans the whole UTxO set), so callers should not call it per request.
+    async fn balance(&self) -> Result<Option<RailAmount>> {
+        // A rail that cannot read its balance says so.
+        Ok(None)
+    }
+
+    // The rate this backend would size a settlement in `currency` with, now. None when the rail pays in that currency itself or cannot tell.
+    async fn rate(&self, _currency: &str) -> Result<Option<FxQuote>> {
+        // A rail with no rate says so.
+        Ok(None)
+    }
+
+    // What paying a net of `net_amount_minor` (minor units of the rate's currency) would take from this backend's account at `rate`, including fees and anything the rail needs left over. None when the rail cannot tell.
+    fn cost(&self, _net_amount_minor: u128, _rate: &FxQuote) -> Option<RailAmount> {
+        // A rail that cannot size a payment says so.
+        None
+    }
+}
+
+// An amount of a rail's asset, in its smallest unit (lovelace for ADA), with how many decimal places make one whole unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailAmount {
+    // The asset, for example "ADA".
+    pub asset: String,
+    // The amount in the asset's smallest unit.
+    pub smallest_units: u128,
+    // Decimal places in one whole unit: 6 for ADA.
+    pub decimals: u32,
+}
+
+impl RailAmount {
+    // The amount in whole units, as a decimal string with every decimal place, for example "9589.190000".
+    pub fn to_decimal_string(&self) -> String {
+        // One whole unit in smallest units.
+        let unit = 10u128.pow(self.decimals);
+        // No decimal places: just the whole number.
+        if self.decimals == 0 {
+            // The whole amount.
+            return self.smallest_units.to_string();
+        }
+        // Whole units, a point, then the remainder padded to the decimal places.
+        format!("{}.{:0width$}", self.smallest_units / unit, self.smallest_units % unit, width = self.decimals as usize)
+    }
 }
 
 /// A payment into this backend's own account as seen on its rail: the amount

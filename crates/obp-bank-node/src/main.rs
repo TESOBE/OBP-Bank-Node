@@ -8,6 +8,8 @@
 //! router. AMQP consumer, outbox, delivery modes, and OBP API client will
 //! land in dedicated modules over subsequent commits.
 
+// What the node can settle with what its settlement rail holds.
+mod capacity;
 mod cbs;
 mod dispatcher;
 mod evidence;
@@ -223,6 +225,24 @@ struct SettlementConfig {
     /// Durable settlement idempotency/finality store (SQLite).
     #[serde(default = "default_settlement_store_path")]
     store_path: PathBuf,
+    // How often the settlement account's balance and the rates for the capacity report are fetched again, in seconds. The balance is also read again after each settlement payment.
+    #[serde(default = "default_capacity_refresh_secs")]
+    capacity_refresh_secs: u64,
+    // The buffer added to each amount the capacity report says is needed, in percent, for the rate moving before settlement locks it.
+    #[serde(default = "default_capacity_buffer_percent")]
+    capacity_buffer_percent: u32,
+}
+
+// Five minutes: a Cardano wallet lookup takes from half a minute to well over a minute.
+fn default_capacity_refresh_secs() -> u64 {
+    // Seconds.
+    300
+}
+
+// Five percent.
+fn default_capacity_buffer_percent() -> u32 {
+    // Percent.
+    5
 }
 
 fn default_finality_depth() -> u32 {
@@ -341,6 +361,10 @@ impl Default for SettlementConfig {
             incoming_poll_secs: default_incoming_poll_secs(),
             incoming_timeout_secs: default_incoming_timeout_secs(),
             store_path: default_settlement_store_path(),
+            // The default refresh interval.
+            capacity_refresh_secs: default_capacity_refresh_secs(),
+            // The default buffer.
+            capacity_buffer_percent: default_capacity_buffer_percent(),
         }
     }
 }
@@ -912,6 +936,22 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(run_outbox_retention(outbox.clone(), config.outbox.retention_days));
     }
 
+    // Whether the settlement account can pay what the node owes, kept up to date in the background.
+    let capacity = Arc::new(capacity::SettlementCapacity::new(
+        // The node's settlement rail, if it has one.
+        settlement.clone(),
+        // The settlements it has been instructed to pay.
+        settlement_store.clone(),
+        // Its outgoing payments.
+        outbox.clone(),
+        // The buffer for the rate moving.
+        config.settlement.capacity_buffer_percent,
+        // How often to read the balance and rates again.
+        std::time::Duration::from_secs(config.settlement.capacity_refresh_secs),
+    ));
+    // Start reading the balance.
+    capacity.spawn_refresher();
+
     let state = BankNodeState {
         // The node's name, from its config.
         name: config.name.clone(),
@@ -930,6 +970,8 @@ async fn main() -> anyhow::Result<()> {
         },
         instance_id: uuid::Uuid::new_v4().to_string(),
         started_at: std::time::Instant::now(),
+        // The settlement capacity report.
+        capacity,
     };
     // Every request to the node is timed for the Telemetry.
     let app = build_router(state).layer(axum::middleware::from_fn(monitoring::time_request));
