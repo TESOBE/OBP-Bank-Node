@@ -16,7 +16,7 @@ From the repository root:
 cargo run --release -p open-corridor-observer
 ```
 
-Then open http://127.0.0.1:8097.
+Then open http://127.0.0.1:8099.
 
 On the first run it reads preprod from 14 June 2026, the day the nodes started writing under the Open Corridor label. Catching up takes a while the first time (about 670,000 blocks by December 2026, around 15 minutes with a local Ogmios), and the header shows how far it has read. After that it follows the tip, and a restart carries on from where it stopped.
 
@@ -39,7 +39,7 @@ Each has a default. Set them in `open-corridor-observer.yaml` in the directory i
 
 | Setting | Default | What it is |
 | --- | --- | --- |
-| `listen` | `127.0.0.1:8097` | Where the pages are served. |
+| `listen` | `127.0.0.1:8099` | Where the pages are served. |
 | `ogmios_url` | `ws://localhost:1337` | The Ogmios to read the chain through. Reading needs no key. |
 | `network` | `preprod` | `mainnet`, `preprod` or `preview`. |
 | `database` | `./open-corridor-observer.db` | Its SQLite file. It holds only what is on the chain: delete it to read the chain again from `start`. |
@@ -49,7 +49,7 @@ Each has a default. Set them in `open-corridor-observer.yaml` in the directory i
 For example:
 
 ```yaml
-listen: "0.0.0.0:8097"
+listen: "0.0.0.0:8099"
 ogmios_url: "ws://ogmios.example:1337"
 ```
 

@@ -59,7 +59,7 @@ impl Default for Config {
         // Every setting.
         Config {
             // Only this machine, on a port the Bank Node demo does not use.
-            listen: "127.0.0.1:8097".into(),
+            listen: "127.0.0.1:8099".into(),
             // The Ogmios the Bank Node demo runs.
             ogmios_url: "ws://localhost:1337".into(),
             // The pre-production testnet.
@@ -80,7 +80,7 @@ fn load_config() -> anyhow::Result<Config> {
     Figment::from(Serialized::defaults(Config::default()))
         // The file, if there is one.
         .merge(Yaml::file(CONFIG_FILE))
-        // For example OBSERVER_LISTEN=0.0.0.0:8097.
+        // For example OBSERVER_LISTEN=0.0.0.0:8099.
         .merge(Env::prefixed("OBSERVER_"))
         // Into the struct.
         .extract()

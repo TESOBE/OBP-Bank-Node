@@ -63,11 +63,11 @@
     </section>
     <section>
       <h2>Settings</h2>
-      <p class="hint">Each has a default. Set them in <code>open-corridor-observer.yaml</code> in the directory it is started from, or as environment variables, for example <code>OBSERVER_LISTEN=0.0.0.0:8097</code>.</p>
+      <p class="hint">Each has a default. Set them in <code>open-corridor-observer.yaml</code> in the directory it is started from, or as environment variables, for example <code>OBSERVER_LISTEN=0.0.0.0:8099</code>.</p>
       <table>
         <thead><tr><th>Setting</th><th>Default</th><th>What it is</th></tr></thead>
         <tbody>
-          <tr><td><code>listen</code></td><td><code>127.0.0.1:8097</code></td><td>Where these pages are served.</td></tr>
+          <tr><td><code>listen</code></td><td><code>127.0.0.1:8099</code></td><td>Where these pages are served.</td></tr>
           <tr><td><code>ogmios_url</code></td><td><code>ws://localhost:1337</code></td><td>The Ogmios in front of a synced cardano-node. Reading needs no key.</td></tr>
           <tr><td><code>network</code></td><td><code>preprod</code></td><td><code>mainnet</code>, <code>preprod</code> or <code>preview</code>.</td></tr>
           <tr><td><code>database</code></td><td><code>./open-corridor-observer.db</code></td><td>Its SQLite file. It holds only what is on the chain: delete it to read the chain again from the start block.</td></tr>
