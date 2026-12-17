@@ -134,7 +134,7 @@ outbound messages (`obp_credit_notification`, `obp_netting_snapshot`,
 pattern:
 
 - Pick the right bank's connection from the pool
-- Publish to `{vhost}/obp_rpc_queue` with `messageId`, `correlationId`, `replyTo`
+- Publish to `{vhost}/obp_bank_node_queue` with `messageId`, `correlationId`, `replyTo`
 - `replyTo` is an OBP-API-side reply queue (per-request, ephemeral, mirroring what
   banks do today)
 - Wait for the bank's reply on `replyTo`; correlate by `correlationId`

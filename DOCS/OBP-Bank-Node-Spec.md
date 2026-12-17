@@ -522,7 +522,7 @@ The OBP Bank Node authenticates to the OBP API using OAuth2 credentials provisio
 
 Wire pattern follows OBP-API's existing RabbitMQ connector (see `obp-api/.../rabbitmq/RabbitMQUtils.scala`):
 
-- **Queue**: shared OBP RPC request queue, default `obp_rpc_queue` (configurable; matches OBP-API's `rabbitmq_connector.request_queue` property).
+- **Queue**: the bank's own `obp_bank_node_queue`, on the bank's own vhost (configurable as `request_queue`, but OBP-API always publishes to `obp_bank_node_queue`). It is deliberately not `obp_rpc_queue`, which OBP-API's RabbitMQ Connector uses for Adapters: a Bank Node and an Adapter reading one queue would take each other's messages.
 - **Pattern**: request/reply RPC. OBP-API publishes a request with AMQP properties `MessageId` (operation name), `CorrelationId` (UUID), and `ReplyTo` (per-request reply queue). The OBP Bank Node dispatches on `MessageId`, processes, and publishes a JSON inbound envelope back to `ReplyTo` with the same `CorrelationId`.
 - **Reply envelope**:
   ```json
@@ -623,7 +623,7 @@ hosts:
       username: "guest"
       password: "guest"
       virtual_host: "/"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "ke.01.kcs"
       account_id: "7bc9a8e4-5d02-40e3-b129-1c3bf89de9f1"

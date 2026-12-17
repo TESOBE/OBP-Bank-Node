@@ -557,7 +557,7 @@ The Rust rewrite is early. What exists and builds today
 **Inbound path — now built (2026-06-14):**
 
 - **Interface C consumer (`lapin`)** — connects to the bank's RabbitMQ vhost,
-  consumes `obp_rpc_queue`, dispatches by `MessageId`, replies with the OBP
+  consumes `obp_bank_node_queue`, dispatches by `MessageId`, replies with the OBP
   inbound-envelope. Off by default (`rabbitmq.enabled=false`); the message
   *logic* (`interface_c::Router`) is transport-free and unit-tested without a
   broker. Handlers: `credit_notification` (full), `settlement_instruction`
@@ -883,7 +883,7 @@ Read in this order if returning cold:
   Default port 8088. No "OCN" abbreviation; no "OC" abbreviation; "Open
   Corridor" spelled out everywhere.
 - **Wire format on Interface C:** OBP RPC pattern. Single shared queue
-  `obp_rpc_queue` (configurable as `request_queue`). Dispatch by AMQP
+  `obp_bank_node_queue` (configurable as `request_queue`). Dispatch by AMQP
   `MessageId`. Reply via OBP inbound envelope to `replyTo`. MessageIds:
   `obp_credit_notification`, `obp_netting_snapshot`,
   `obp_settlement_instruction`, `obp_status_update`.

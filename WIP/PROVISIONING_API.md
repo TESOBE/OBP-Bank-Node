@@ -82,7 +82,7 @@ Response:
       "host":          "rmq.openbankproject.com",
       "port":          5671,
       "virtual_host":  "/bank.ke.01.kcs",
-      "request_queue": "obp_rpc_queue"
+      "request_queue": "obp_bank_node_queue"
     },
     "obp_api": {
       "base_url": "https://obp-api.example.com",
@@ -142,7 +142,7 @@ Implementation `RabbitMqHttpAdmin` uses the broker's management HTTP API:
 
 - `PUT /api/vhosts/{vhost}` — idempotent
 - `PUT /api/users/{cn}` — no password; `auth_mechanism_ssl` plugin maps cert CN to user
-- `PUT /api/permissions/{vhost}/{cn}` — regex perms scoped to `obp_rpc_queue` and `obp.bank.*`
+- `PUT /api/permissions/{vhost}/{cn}` — regex perms scoped to `obp_bank_node_queue` and `obp.bank.*`
 - `DELETE /api/users/{cn}` on revoke
 
 Vhost names follow `/bank.{bank_id}` — the bank ID is the canonical identity,

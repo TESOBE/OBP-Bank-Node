@@ -99,7 +99,7 @@ hosts:
       username:      "..."
       password:      "..."
       virtual_host:  "/bank.ke.01.kcs"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id:    "ke.01.kcs"                            # your bank ID on this OBP host
       account_id: "7bc9a8e4-5d02-40e3-b129-1c3bf89de9f1" # your settlement account there

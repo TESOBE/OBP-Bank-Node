@@ -290,7 +290,7 @@ With Open Corridor enabled:
 - New outbound messages from OBP-API: `obp_credit_notification`, `obp_netting_snapshot`,
   `obp_settlement_instruction`, `obp_status_update` — all server-initiated RPC.
   AMQP-wise they look the same as existing requests: published to the bank's vhost's
-  `obp_rpc_queue`, with a `replyTo` queue OBP-API listens on for the bank's ack.
+  `obp_bank_node_queue`, with a `replyTo` queue OBP-API listens on for the bank's ack.
 - The connector needs a per-bank dispatcher (the multi-tenant work) — for each
   outbound message, route it to the right vhost based on the target bank's registered
   broker connection.

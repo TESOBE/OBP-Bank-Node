@@ -40,7 +40,7 @@ hosts:
       username: "bank_b_node"
       password: "rtpass-b"
       virtual_host: "/bank.rt.bank.b4"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "rt.bank.b4"
       account_id: "settlement-b"
@@ -80,7 +80,7 @@ hosts:
       password: "rtpass-b-host-b"
       # Not /bank.rt.bank.b4: that is Bank B's vhost for OBP host A, and both OBP hosts share this RabbitMQ.
       virtual_host: "/host-b.bank.rt.bank.b4"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "rt.bank.b4"
       account_id: "settlement-b"

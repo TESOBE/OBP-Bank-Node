@@ -74,7 +74,7 @@ async fn interface_c_transport_round_trips_all_message_types() {
         std::process::id(),
         chrono::Utc::now().timestamp_micros()
     );
-    let rpc_queue = format!("obp_rpc_queue_itest_{unique}");
+    let rpc_queue = format!("obp_bank_node_queue_itest_{unique}");
     let reply_queue = format!("obp_reply_itest_{unique}");
 
     // ---- assemble the node side: evidence store, stub CBS, router, consumer.

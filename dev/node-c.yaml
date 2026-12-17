@@ -36,7 +36,7 @@ hosts:
       username: "bank_c_node"
       password: "rtpass-c"
       virtual_host: "/bank.rt.bank.c4"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "rt.bank.c4"
       account_id: "settlement-c"

@@ -38,7 +38,7 @@ hosts:
       password: "guest"
       # Per-bank isolation: each bank consumes on its own vhost, e.g. /bank.ke.01.kcs
       virtual_host: "/bank.ke.01.kcs"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "ke.01.kcs"
       # Corridor account to debit when `corridor_accounts` is not set — the

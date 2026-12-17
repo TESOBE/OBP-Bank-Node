@@ -65,7 +65,7 @@ rabbitmq:
   host: "rmq.openbankproject.com"
   port: 5671
   virtual_host: "/bank.ke.01.kcs"
-  request_queue: "obp_rpc_queue"
+  request_queue: "obp_bank_node_queue"
   tls:
     client_cert: "/secrets/bank.crt"
     client_key:  "/secrets/bank.key"

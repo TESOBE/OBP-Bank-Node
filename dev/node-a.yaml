@@ -32,7 +32,7 @@ hosts:
       username: "bank_a_node"
       password: "rtpass-a"
       virtual_host: "/bank.rt.bank.a4"
-      request_queue: "obp_rpc_queue"
+      request_queue: "obp_bank_node_queue"
     bank:
       bank_id: "rt.bank.a4"
       account_id: "settlement-a"

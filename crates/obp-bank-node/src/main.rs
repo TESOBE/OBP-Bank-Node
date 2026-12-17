@@ -393,7 +393,7 @@ impl Default for RabbitMqConfig {
             username: "guest".into(),
             password: "guest".into(),
             virtual_host: "/".into(),
-            request_queue: "obp_rpc_queue".into(),
+            request_queue: "obp_bank_node_queue".into(),
         }
     }
 }

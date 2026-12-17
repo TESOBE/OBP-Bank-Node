@@ -6,7 +6,7 @@
 //!
 //! OBP-API is the initiator here: it publishes `obp_credit_notification`,
 //! `obp_settlement_instruction`, `obp_netting_snapshot`, and `obp_status_update`
-//! to the bank's `obp_rpc_queue` (on the bank's own vhost), and the Bank Node
+//! to the bank's `obp_bank_node_queue` (on the bank's own vhost), and the Bank Node
 //! consumes them, acts, and replies with an OBP inbound-envelope on `replyTo`.
 //!
 //! - [`types`] — the envelope + message bodies (and the salt-carrying fields on

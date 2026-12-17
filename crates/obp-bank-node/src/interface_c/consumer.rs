@@ -4,7 +4,7 @@
 
 //! The `lapin` transport shell for Interface C.
 //!
-//! Connects to the bank's RabbitMQ vhost, consumes `obp_rpc_queue`, hands each
+//! Connects to the bank's RabbitMQ vhost, consumes `obp_bank_node_queue`, hands each
 //! delivery to the [`Router`], and publishes the reply envelope to the AMQP
 //! `replyTo` queue (correlated by `correlationId`). All message *logic* lives in
 //! the router; this file is just connect → consume → reply → ack, plus the
