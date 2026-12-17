@@ -32,7 +32,7 @@
 #   RT_LISTED_BANKS  banks with no node that are still marked as Open Corridor members, as space-separated
 #                 rows of bank_id|BIC. They give the Bank Node UI's bank picker more than one bank to show.
 #                 With no node, a payment to one is promised but never credited, so they are for the list
-#                 only. Unset on the default OBP host, the list is rt.bank.d4|DEMDZZ22. Set it to "" for none.
+#                 only. None unless set.
 #   RT_ENV_SH     where to write the admin's token, instead of dev/env.sh
 set -uo pipefail
 
@@ -49,15 +49,17 @@ ENV_SH="${RT_ENV_SH:-$SETUP_DIR/env.sh}"
 # Each demo bank has a made-up BIC, so a payment can name the beneficiary bank by BIC instead of by
 # OBP bank id. ZZ is not assigned to any country, so these can never be a real bank's BIC.
 DEFAULT_NODES=(
-  "a|rt.bank.a4|DEMAZZ22|cardano.addr|NODE_A_CONSUMER_ID|bank_a_node|rtpass-a"
-  "b|rt.bank.b4|DEMBZZ22|creditor.addr|NODE_B_CONSUMER_ID|bank_b_node|rtpass-b"
+  "a|rt.bank.a4|GLONZZ22|cardano.addr|NODE_A_CONSUMER_ID|bank_a_node|rtpass-a"
+  "b|rt.bank.b4|SAVKZZ22|creditor.addr|NODE_B_CONSUMER_ID|bank_b_node|rtpass-b"
 )
 if [ -n "${RT_NODES:-}" ]; then read -r -a NODES <<<"$RT_NODES"; else NODES=("${DEFAULT_NODES[@]}"); fi
+# The display name of each side's bank, for demos. Both names are made up.
+# A bank with no name here is called "Round-trip BANK_ID". Setting the name here keeps it when this script runs again.
+declare -A SIDE_BANK_NAMES=([a]="Glo Bank" [b]="Savanna Bank Kenya" [c]="Blue Mahoe Bank")
 # The banks with no node yet: bank_id|BIC.
 if [ -n "${RT_HUB_BANKS:-}" ]; then read -r -a HUB_BANKS <<<"$RT_HUB_BANKS"; else HUB_BANKS=(); fi
 # The member banks with no node, for the bank picker's list only: bank_id|BIC.
 if [ -n "${RT_LISTED_BANKS+set}" ]; then read -r -a LISTED_BANKS <<<"$RT_LISTED_BANKS"
-elif [ -z "${RT_NODES:-}" ]; then LISTED_BANKS=("rt.bank.d4|DEMDZZ22")
 else LISTED_BANKS=(); fi
 
 OBP="${RT_OBP_URL:-http://localhost:8080}"
@@ -138,12 +140,13 @@ grant "$SA_ID" ""        CanCreateCustomView
 echo "== creating banks"
 # bank_id|BIC|kind, for the banks with a node, then the hub banks, then the listed banks.
 BANK_ROWS=()
-for row in "${NODES[@]}"; do IFS='|' read -r _ B BIC _ _ _ _ <<<"$row"; BANK_ROWS+=("$B|$BIC|node"); done
+for row in "${NODES[@]}"; do IFS='|' read -r SIDE B BIC _ _ _ _ <<<"$row"; BANK_ROWS+=("$B|$BIC|node|${SIDE_BANK_NAMES[$SIDE]:-}"); done
 for row in "${HUB_BANKS[@]}"; do IFS='|' read -r B BIC <<<"$row"; BANK_ROWS+=("$B|$BIC|hub"); done
 for row in "${LISTED_BANKS[@]}"; do IFS='|' read -r B BIC <<<"$row"; BANK_ROWS+=("$B|$BIC|listed"); done
 for bank_row in "${BANK_ROWS[@]}"; do
-  IFS='|' read -r B BIC KIND <<<"$bank_row"
-  BANK_JSON="{\"id\":\"$B\",\"bank_code\":\"$B\",\"full_name\":\"Round-trip $B\",\"logo\":\"\",\"website\":\"\",\"bank_routings\":[{\"scheme\":\"BIC\",\"address\":\"$BIC\"}]}"
+  IFS='|' read -r B BIC KIND BANK_NAME <<<"$bank_row"
+  BANK_NAME="${BANK_NAME:-Round-trip $B}"
+  BANK_JSON="{\"id\":\"$B\",\"bank_code\":\"$B\",\"full_name\":\"$BANK_NAME\",\"logo\":\"\",\"website\":\"\",\"bank_routings\":[{\"scheme\":\"BIC\",\"address\":\"$BIC\"}]}"
   api POST /obp/v5.1.0/banks "$BANK_JSON" \
     | grep -qE '"id"|OBP-34000|already exists' && echo "  bank $B ok" || echo "  bank $B — check"
   # A bank created before the BICs were added gets its BIC here. Update Bank is defined in v5.0.0.

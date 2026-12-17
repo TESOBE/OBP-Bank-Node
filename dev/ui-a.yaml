@@ -88,7 +88,7 @@ setup:
 
   bank:
     id: "rt.bank.a4"
-    full_name: "Round-trip rt.bank.a4"
+    full_name: "Glo Bank"
     accounts:
       - id: "settlement-a"
         label: "Node A corridor account"

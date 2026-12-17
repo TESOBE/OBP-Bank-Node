@@ -74,7 +74,7 @@ setup:
 
   bank:
     id: "rt.bank.c4"
-    full_name: "Round-trip rt.bank.c4"
+    full_name: "Blue Mahoe Bank"
     accounts:
       - id: "settlement-c"
         label: "Node C corridor account (KES)"

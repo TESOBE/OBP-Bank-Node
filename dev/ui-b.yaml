@@ -88,7 +88,7 @@ setup:
 
   bank:
     id: "rt.bank.b4"
-    full_name: "Round-trip rt.bank.b4"
+    full_name: "Savanna Bank Kenya"
     accounts:
       - id: "settlement-b"
         label: "Node B beneficiary account"
