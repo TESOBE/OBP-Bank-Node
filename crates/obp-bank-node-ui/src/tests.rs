@@ -50,6 +50,12 @@ fn stub_node() -> Router {
                 (StatusCode::ACCEPTED, Json(serde_json::json!({ "echo": v }))).into_response()
             }),
         )
+        // The settlement capacity report, a fixed answer.
+        .route(
+            "/obp-bank-node/v5.1.0/settlement-capacity",
+            // Any report will do.
+            get(|| async { Json(serde_json::json!({ "buffer_percent": 5, "rails": [], "owed": [] })) }),
+        )
         // Accepting an introduction echoes the body, so a test can see it arrived.
         .route(
             "/obp-bank-node/v5.1.0/hosts/:obp_host/banks/:bank_id/introductions/:tx_id/accept",
@@ -225,6 +231,21 @@ async fn proxy_passes_get_through_to_the_node() {
     assert_eq!(v["status"], "healthy");
     // No bearer configured — no Authorization header reaches the node.
     assert_eq!(v["auth_seen"], "");
+}
+
+// The settlement capacity report is passed through, so the page can show whether the node can settle.
+#[tokio::test]
+async fn proxy_passes_the_settlement_capacity_report_through() {
+    // A stub node.
+    let base = spawn_stub(stub_node()).await;
+    // The app in front of it.
+    let app = app_with(vec![node("node-a", &base)]);
+    // Ask for the report through the app.
+    let resp = app.oneshot(get_req("/api/nodes/node-a/settlement-capacity")).await.unwrap();
+    // Allowed.
+    assert_eq!(resp.status(), StatusCode::OK);
+    // The node's answer.
+    assert_eq!(body_json(resp).await["buffer_percent"], 5);
 }
 
 #[tokio::test]

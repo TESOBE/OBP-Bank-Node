@@ -141,6 +141,8 @@ fn allowed(method: &Method, path: &str) -> bool {
     match segs.as_slice() {
         // The node itself, and the OBP hosts it is on.
         ["health"] | ["status"] | ["hosts"] => *method == Method::GET,
+        // Whether the node's settlement account can pay what it owes.
+        ["settlement-capacity"] => *method == Method::GET,
         // The banks on one OBP host (that OBP-API's getBanks, relayed by the node).
         ["hosts", _, "banks"] => *method == Method::GET,
         // Everything about the node's bank on one OBP host.

@@ -1348,6 +1348,84 @@ function renderNetworkHosts() {
 
 // One app.js serves every page: each renderer no-ops when its container is
 // absent, so refresh() only fetches what the current page shows.
+// ---- can we settle? ------------------------------------------------------
+
+// node -> its settlement capacity report, or null when the node did not answer.
+let CAPACITY = {};
+
+// Each visible node's settlement capacity report. The node answers from cached readings, so this is cheap to poll.
+async function fetchCapacity() {
+  const next = {};
+  for (const n of visibleNodes()) {
+    const r = await getJson(nodeUrl(n.name, "settlement-capacity"));
+    next[n.name] = r.ok ? r.body : null;
+  }
+  CAPACITY = next;
+}
+
+// A decimal amount for reading: thousands separators, at most two decimal places.
+function capAmount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : String(value);
+}
+
+// A time as hours and minutes, local.
+function capTime(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+// One node's verdict as a class and a sentence.
+function capacityVerdict(report) {
+  const rail = report?.rails?.[0];
+  if (!report) return { cls: "capacity-unknown", text: "the node did not answer" };
+  if (!rail) return { cls: "capacity-unknown", text: "no settlement rail on this node" };
+  const asset = rail.asset || "";
+  const held = rail.available != null
+    ? `account ${capAmount(rail.available)} ${asset} (read ${capTime(rail.available_as_of)})`
+    : "balance not read yet (it takes a minute or more)";
+  const needs = rail.needed != null ? `owes about ${capAmount(rail.needed)} ${asset}` : "what it owes could not be priced";
+  const failed = rail.balance_error ? ` · last reading failed: ${rail.balance_error}` : "";
+  if (report.owed.length === 0) return { cls: "capacity-ok", text: `✅ Nothing to settle · ${held}${failed}` };
+  if (rail.can_settle === true) return { cls: "capacity-ok", text: `✅ Can settle · ${held} · ${needs}${failed}` };
+  if (rail.can_settle === false) return { cls: "capacity-short", text: `❌ Short by about ${capAmount(rail.shortfall)} ${asset} · ${held} · ${needs}${failed}` };
+  return { cls: "capacity-unknown", text: `⏳ Not known yet · ${held} · ${needs}${failed}` };
+}
+
+// The "Can we settle?" panel, and the warning next to Trigger settlement.
+function renderCapacity() {
+  const el = $("#capacity-view");
+  if (el) {
+    el.innerHTML = visibleNodes().map((n) => {
+      const report = CAPACITY[n.name];
+      const verdict = capacityVerdict(report);
+      const rail = report?.rails?.[0];
+      const asset = rail?.asset || "";
+      const rows = (report?.owed || []).map((line) => {
+        const what = line.kind === "instructed"
+          ? `settlement ${esc(short(line.settlement_id || ""))} (${esc(line.status || "")})`
+          : `${line.payments} payment${line.payments === 1 ? "" : "s"} not yet settled`;
+        const covered = line.covered === true ? "✅" : line.covered === false ? "❌" : "–";
+        return `<tr><td>${what}</td><td>to ${esc(line.counterparty)}</td>` +
+          `<td>${esc(line.currency)} ${capAmount(line.amount)}</td>` +
+          `<td>${line.asset_needed != null ? `${capAmount(line.asset_needed)} ${esc(asset)}` : "–"}</td><td>${covered}</td></tr>`;
+      }).join("");
+      const table = rows
+        ? `<details><summary>what it owes (${report.owed.length}), with a ${report.buffer_percent}% buffer</summary>` +
+          `<table class="capacity-owed"><tr><th>what</th><th>to</th><th>amount</th><th>needs</th><th>covered</th></tr>${rows}</table></details>`
+        : "";
+      return `<p class="capacity-line"><strong>${nodeTitle(n.name)}</strong>: <span class="verdict ${verdict.cls}">${esc(verdict.text)}</span></p>${table}`;
+    }).join("");
+  }
+  const note = $("#settle-capacity-note");
+  if (note) {
+    const report = CAPACITY[$("#send-node")?.value];
+    const rail = report?.rails?.[0];
+    note.hidden = !(rail && rail.can_settle === false);
+    if (!note.hidden) note.textContent = `⚠️ This node's settlement account may not hold enough: short by about ${capAmount(rail.shortfall)} ${rail.asset || ""} for everything it owes. A settlement it cannot pay ends in ERROR.`;
+  }
+}
+
 async function refresh() {
   // Node identity and OBP hosts, used by the headings below (cached per node).
   await Promise.all(NODES.map((n) => fetchStatus(n.name)));
@@ -1367,6 +1445,10 @@ async function refresh() {
     await fetchSettlements();
     renderLatestSettlement();
   }
+  if ($("#capacity-view") || $("#settle-capacity-note")) {
+    await fetchCapacity();
+    renderCapacity();
+  }
   if ($("#network-view")) {
     await fetchNetwork();
     renderNetworkView();
@@ -1383,6 +1465,222 @@ function initSectionFolds() {
     if (saved !== null) d.open = saved === "open";
     d.addEventListener("toggle", () => localStorage.setItem(key, d.open ? "open" : "closed"));
   }
+}
+
+// ---- demo examples: realistic made-up payments for the Send form -------------
+
+// Made-up people, places and accounts by country, for demos. Each scheme must be an active routing scheme on the OBP host (GET /obp/v7.0.0/routing-schemes), or the node refuses the payment. Rates are rough mid-market units per US dollar (December 2026).
+const DEMO_COUNTRIES = {
+  Nigeria: {
+    currency: "NGN", perUsd: 1386.72, bankHints: ["globus", "nigeria"],
+    scheme: "NG.NUBAN", digits: 10,
+    people: ["Adaeze Okafor", "Chinedu Eze", "Funmilayo Adeyemi", "Ibrahim Musa", "Ngozi Nwosu", "Tunde Bakare", "Amina Bello", "Emeka Obi"],
+    places: ["12 Awolowo Road, Ikoyi, Lagos", "7 Aminu Kano Crescent, Wuse 2, Abuja", "24 Aba Road, Port Harcourt", "3 Ring Road, Ibadan", "9 Bompai Road, Nassarawa, Kano"],
+  },
+  Kenya: {
+    currency: "KES", perUsd: 130.313, bankHints: ["kenya", "savanna"],
+    scheme: "KE.BANK_ACCOUNT", digits: 10,
+    people: ["Wanjiru Kamau", "Daniel Otieno", "Achieng Odhiambo", "Kipchoge Ruto", "Njeri Mwangi", "Hassan Abdalla", "Mercy Wambui", "Brian Kiprotich"],
+    places: ["Ngong Road, Kilimani, Nairobi", "Moi Avenue, Mombasa", "Oginga Odinga Street, Kisumu", "Kenyatta Avenue, Nakuru", "Uganda Road, Eldoret"],
+  },
+  Ghana: {
+    currency: "GHS", perUsd: 11.9678, bankHints: ["ghana"],
+    scheme: "GH.BANK_ACCOUNT", digits: 13,
+    people: ["Kwame Mensah", "Akosua Boateng", "Kofi Asante", "Abena Owusu", "Yaw Darko"],
+    places: ["Oxford Street, Osu, Accra", "Prempeh II Street, Kumasi", "Liberation Road, Takoradi"],
+  },
+  Uganda: {
+    currency: "UGX", perUsd: 4143.59, bankHints: ["uganda"],
+    scheme: "UG.BANK_ACCOUNT", digits: 12,
+    people: ["Grace Namukasa", "Joseph Ssempala", "Sarah Nakato", "Moses Okello", "Ruth Atim"],
+    places: ["Kampala Road, Kampala", "Main Street, Jinja", "Gulu Avenue, Gulu"],
+  },
+  Jamaica: {
+    currency: "JMD", perUsd: 158.985, bankHints: ["jamaica"],
+    scheme: "JM.BANK_ACCOUNT", digits: 9,
+    people: ["Marcia Campbell", "Andre Williams", "Shanice Brown", "Devon Thompson", "Tamika Reid"],
+    places: ["Hope Road, Kingston", "Gloucester Avenue, Montego Bay", "Main Street, Ocho Rios"],
+  },
+};
+
+// Why people pay, with a believable range in US dollars.
+const DEMO_PURPOSES = [
+  ["School fees, Term 1", 250, 600], ["School fees, Term 2", 250, 600], ["University tuition, first semester", 800, 2500],
+  ["Rent, December", 150, 700], ["Family support", 50, 300], ["Hospital bill", 100, 900],
+  ["Invoice 0142, album mixing", 400, 1200], ["Supplier invoice 2231, textiles", 1500, 6000], ["Wedding contribution", 100, 400],
+  ["Car spare parts, order 88", 300, 1500], ["Freight charges, container MSKU 4471", 900, 3000], ["Consulting fee, November", 600, 2000],
+];
+
+// OBP-API refuses a single payment above its transactionRequests_payment_limit prop (default 100000), counted in the
+// payment's own currency. The examples stay below the default so they go through; a payment typed by hand is not limited here.
+const DEMO_LARGEST_AMOUNT = 95000;
+
+// The example shown in the panel, or null before the first one is made.
+let DEMO_EXAMPLE = null;
+
+// A random item of a list.
+const demoPick = (list) => list[Math.floor(Math.random() * list.length)];
+
+// A random account number with the given number of digits, never starting with 0 so it looks real.
+const demoDigits = (n) => String(1 + Math.floor(Math.random() * 9)) + Array.from({ length: n - 1 }, () => Math.floor(Math.random() * 10)).join("");
+
+// An amount rounded the way people round: to 1,000 for large sums, to 100 or 10 for smaller ones.
+function demoRound(value) {
+  const step = value >= 100000 ? 1000 : value >= 10000 ? 100 : 10;
+  return Math.max(step, Math.round(value / step) * step);
+}
+
+// A number with thousands separators.
+const demoMoney = (value) => Number(value).toLocaleString("en-GB");
+
+// The currency to send in: the beneficiary's currency if the node has a corridor account for it, else USD, else the node's first.
+async function demoSendCurrency(wanted) {
+  const node = $("#send-node")?.value;
+  if (node) await fetchStatus(node);
+  const accounts = Object.keys((node && nodeHostEntry(node)?.corridor_accounts) || {});
+  if (accounts.length === 0 || accounts.includes(wanted)) return wanted;
+  return accounts.includes("USD") ? "USD" : accounts[0];
+}
+
+// The Choose Bank entry that best fits the beneficiary's country, or the one already picked.
+function demoBankChoice(country) {
+  const hints = DEMO_COUNTRIES[country].bankHints;
+  const index = SEND_BANK_CHOICES.findIndex((choice) => hints.some((hint) => choice.label.toLowerCase().includes(hint)));
+  if (index >= 0) return index;
+  const picked = Number($("#send-other-bank")?.value);
+  return Number.isInteger(picked) && SEND_BANK_CHOICES[picked] ? picked : (SEND_BANK_CHOICES.length ? 0 : -1);
+}
+
+// Make a new example from the From and To countries, and show it.
+async function demoNew() {
+  const from = DEMO_COUNTRIES[$("#demo-from").value];
+  const to = DEMO_COUNTRIES[$("#demo-to").value];
+  const [purpose, lowUsd, highUsd] = demoPick(DEMO_PURPOSES);
+  const usd = lowUsd + Math.random() * (highUsd - lowUsd);
+  const currency = await demoSendCurrency(to.currency);
+  const sendRate = currency === "USD" ? 1 : (Object.values(DEMO_COUNTRIES).find((c) => c.currency === currency)?.perUsd || 1);
+  const amount = Math.min(demoRound(usd * sendRate), demoRound(DEMO_LARGEST_AMOUNT * (0.6 + Math.random() * 0.4)));
+  const originator = demoPick(from.people);
+  const beneficiary = demoPick(to.people.filter((name) => name !== originator));
+  const bankIndex = demoBankChoice($("#demo-to").value);
+  DEMO_EXAMPLE = {
+    story: `${originator} (${$("#demo-from").value}) pays ${beneficiary} (${$("#demo-to").value}): ${purpose}. ` +
+      (from.currency === currency ? "" : `${originator}'s bank converts about ${from.currency} ${demoMoney(demoRound(amount / sendRate * from.perUsd))} at its own rate and sends ${currency} ${demoMoney(amount)}.`),
+    fields: [
+      { label: "Originator name", name: "originator_name", value: originator },
+      { label: "Originator address", name: "originator_address", value: `${demoPick(from.places)}, ${$("#demo-from").value}` },
+      { label: "Originator account", name: ["originator_account_scheme", "originator_account"], value: [from.scheme, demoDigits(from.digits)] },
+      { label: "Choose Bank", bank: bankIndex, value: bankIndex >= 0 ? SEND_BANK_CHOICES[bankIndex].label : "no bank to pick" },
+      { label: "Beneficiary name", name: "beneficiary_name", value: beneficiary },
+      { label: "Beneficiary account", name: ["other_account_scheme", "other_account"], value: [to.scheme, demoDigits(to.digits)] },
+      { label: "Currency", name: "currency", value: currency },
+      { label: "Amount", name: "amount", value: amount.toFixed(2) },
+      { label: "Description", name: "description", value: purpose },
+    ],
+  };
+  $("#demo-story").textContent = DEMO_EXAMPLE.story;
+  $("#demo-rows").innerHTML = DEMO_EXAMPLE.fields.map((field, index) =>
+    `<tr><td>${esc(field.label)}</td><td class="value">${esc([].concat(field.value).join(" · "))}</td>` +
+    `<td><button type="button" class="small demo-use" data-index="${index}">Populate</button></td></tr>`).join("");
+}
+
+// Put one field of the example into the Send form. The bank goes first in Populate all, because picking a bank resets the beneficiary name.
+async function demoUse(field) {
+  const send = $("#send-form").elements;
+  if (field.bank !== undefined) {
+    if (field.bank < 0) return;
+    $("#send-other-bank").value = String(field.bank);
+    await applySendChoice(SEND_BANK_CHOICES[field.bank]);
+    return;
+  }
+  [].concat(field.name).forEach((name, i) => { send.namedItem(name).value = [].concat(field.value)[i]; });
+  if ([].concat(field.name).includes("currency")) renderSendNodeAccount();
+}
+
+// Put the whole example into the Send form.
+async function demoUseAll() {
+  if (!DEMO_EXAMPLE) return;
+  const fields = DEMO_EXAMPLE.fields;
+  for (const field of fields.filter((f) => f.bank !== undefined)) await demoUse(field);
+  for (const field of fields.filter((f) => f.bank === undefined)) await demoUse(field);
+}
+
+// Read and write this browser's remembered demo settings; storage may be blocked, so failures are ignored.
+function demoRemembered(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function demoRemember(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ }
+}
+
+// Show or hide the demo popup, and remember which.
+function demoShow(open) {
+  $("#demo").hidden = !open;
+  demoRemember("demo-open", open ? "1" : "0");
+}
+
+// Keep the popup's top-left corner on screen, so its title bar can always be grabbed.
+function demoPlace(left, top) {
+  const panel = $("#demo");
+  const maxLeft = Math.max(0, window.innerWidth - 80);
+  const maxTop = Math.max(0, window.innerHeight - 40);
+  panel.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
+  panel.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
+  panel.style.right = "auto";
+}
+
+// Drag the popup by its title bar, with mouse, pen or touch, and remember where it was left.
+function initDemoDrag() {
+  const panel = $("#demo");
+  const handle = $("#demo-title");
+  const saved = (demoRemembered("demo-position") || "").split(",").map(Number);
+  if (saved.length === 2 && saved.every(Number.isFinite)) demoPlace(saved[0], saved[1]);
+  let start = null;
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const box = panel.getBoundingClientRect();
+    start = { x: e.clientX - box.left, y: e.clientY - box.top };
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (start) demoPlace(e.clientX - start.x, e.clientY - start.y);
+  });
+  const stop = () => {
+    if (!start) return;
+    start = null;
+    demoRemember("demo-position", `${parseInt(panel.style.left, 10)},${parseInt(panel.style.top, 10)}`);
+  };
+  handle.addEventListener("pointerup", stop);
+  handle.addEventListener("pointercancel", stop);
+}
+
+// Fill the country pickers (remembering the last choice) and make the first example.
+async function initDemo() {
+  if (!$("#demo")) return;
+  // On the page itself, not in the Send section, so it stays visible when that section is folded.
+  document.body.append($("#demo"));
+  initDemoDrag();
+  $("#demo-toggle").addEventListener("click", () => demoShow($("#demo").hidden));
+  $("#demo-close").addEventListener("click", () => demoShow(false));
+  demoShow(demoRemembered("demo-open") === "1");
+  const countries = Object.keys(DEMO_COUNTRIES).map((name) => `<option>${name}</option>`).join("");
+  for (const [id, fallback] of [["demo-from", "Nigeria"], ["demo-to", "Kenya"]]) {
+    const select = $(`#${id}`);
+    select.innerHTML = countries;
+    const saved = demoRemembered(id);
+    select.value = saved && DEMO_COUNTRIES[saved] ? saved : fallback;
+    select.addEventListener("change", () => {
+      demoRemember(id, select.value);
+      demoNew();
+    });
+  }
+  $("#demo-new").addEventListener("click", demoNew);
+  $("#demo-all").addEventListener("click", demoUseAll);
+  $("#demo-rows").addEventListener("click", (e) => {
+    const button = e.target.closest(".demo-use");
+    if (button && DEMO_EXAMPLE) demoUse(DEMO_EXAMPLE.fields[Number(button.dataset.index)]);
+  });
+  await demoNew();
 }
 
 async function boot() {
@@ -1409,7 +1707,8 @@ async function boot() {
   });
   $("#settle-form")?.addEventListener("submit", onSettle);
   $("#send-node")?.addEventListener("change", () => {
-    fillSendBanks();
+    // A new example once the bank list is redrawn, so it picks from this node's banks and corridor currencies.
+    fillSendBanks().then(() => { if ($("#demo")) demoNew(); });
     fillSettleBanks();
     renderSendNodeAccount();
   });
@@ -1424,6 +1723,7 @@ async function boot() {
     ?.addEventListener("input", renderSendNodeAccount);
   await fillSendBanks();
   await fillSettleBanks();
+  await initDemo();
   document.addEventListener("click", (e) => {
     const copy = e.target.closest(".copy");
     if (copy) copyFrom(copy);

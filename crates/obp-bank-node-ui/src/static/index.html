@@ -20,6 +20,11 @@
   </header>
 
   <main>
+    <section id="capacity">
+      <h2>Can we settle?</h2>
+      <p class="hint">Whether each node's settlement account holds enough to pay what its bank owes: settlements it has been told to pay, then its payments not yet settled (an upper bound, as payments the other way are netted off). An estimate at today's rate, with a buffer.</p>
+      <div id="capacity-view"><p class="empty">checking…</p></div>
+    </section>
     <section id="latest">
       <h2>Latest settlement</h2>
       <div id="latest-settlement"><p class="empty">no settlements yet</p></div>
@@ -41,7 +46,22 @@
     <section id="send">
       <details id="send-details">
       <summary><h2><span class="step">1</span> Send</h2></summary>
-      <p class="hint">POST an <code>OPEN_CORRIDOR</code> A1.1 request to a node's south-side API.</p>
+      <p class="hint">POST an <code>OPEN_CORRIDOR</code> A1.1 request to a node's south-side API.
+        <button type="button" class="small" id="demo-toggle">Demo</button></p>
+      <div class="demo" id="demo" hidden>
+        <div class="demo-title" id="demo-title" title="Drag to move">
+          <strong>Demo example</strong>
+          <button type="button" class="small demo-close" id="demo-close" title="Close">×</button>
+        </div>
+        <div class="demo-head">
+          <label>From <select id="demo-from"></select></label>
+          <label>To <select id="demo-to"></select></label>
+          <button type="button" class="small" id="demo-new">New example</button>
+          <button type="button" class="small" id="demo-all">Populate all</button>
+        </div>
+        <p class="fnote" id="demo-story"></p>
+        <table class="demo-fields"><tbody id="demo-rows"></tbody></table>
+      </div>
       <form id="send-form">
         <fieldset class="party">
           <legend>Originator</legend>
@@ -165,6 +185,7 @@
             <input name="currency" value="KES" required>
           </label>
         </div>
+        <p class="fnote capacity-warning" id="settle-capacity-note" hidden></p>
         <button type="submit">Trigger settlement</button>
         <pre id="settle-result" class="result" hidden></pre>
       </form>

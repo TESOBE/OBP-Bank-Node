@@ -107,6 +107,8 @@ fieldset.party legend { font-size: .8rem; font-weight: 600; color: var(--dim); p
 .party-row > label { flex: 1 1 11rem; min-width: 0; }
 .party-row > label.routing { flex: 2 1 18rem; }
 .party-row .pair-inputs .scheme { flex: 0 0 5rem; }
+/* Account routing schemes are long, such as KE.BANK_ACCOUNT, so their field is twice as wide. */
+.party-row .pair-inputs .scheme[name$="account_scheme"] { flex: 0 0 10rem; }
 .party-row > label.short { flex: 0 1 9rem; }
 /* Wide enough for a note of about 40 characters on one line. */
 .party-row > label.medium { flex: 0 1 16rem; }
@@ -277,6 +279,18 @@ button.copy:hover { color: inherit; }
 
 /* A helper control: it fills in other fields and is not sent. A dashed border and a tinted background
    set it apart from the payment's own fields. */
+.demo { position: fixed; top: 5rem; right: 1rem; z-index: 50; width: min(30rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 0 .6rem .5rem; border: 1px solid var(--dim); border-radius: 8px; background: var(--helper); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.demo[hidden] { display: none; }
+.demo-title { display: flex; align-items: center; justify-content: space-between; margin: 0 -.6rem .4rem; padding: .35rem .6rem; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.demo-close { background: transparent; color: inherit; border: none; font-size: 1rem; line-height: 1; }
+.demo-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; }
+.demo-head label { flex-direction: row; align-items: center; gap: .3rem; font-size: .8rem; }
+.demo .fnote { margin: .4rem 0; }
+.demo-fields { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.demo-fields td { padding: .15rem .4rem; border-top: 1px solid var(--line); vertical-align: middle; }
+.demo-fields td:first-child { color: var(--dim); white-space: nowrap; width: 1%; }
+.demo-fields td:last-child { width: 1%; text-align: right; }
+.demo-fields td.value { overflow-wrap: anywhere; }
 .helper { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; padding: .45rem .6rem; margin: .15rem 0 .7rem; border: 1px dashed var(--dim); border-radius: 6px; background: var(--helper); }
 .helper-label { flex-direction: row; font-size: .8rem; }
 .helper select { flex: 1 1 16rem; min-width: 0; }
@@ -284,3 +298,13 @@ button.copy:hover { color: inherit; }
 
 /* Help page: the script tables. */
 .help-table td.mono { width: 34%; overflow-wrap: anywhere; }
+
+/* Can we settle? */
+.capacity-line { margin: .2rem 0; }
+.capacity-line .verdict { font-weight: 600; }
+.capacity-ok { color: var(--ok, #2e7d32); }
+.capacity-short { color: var(--err, #c62828); }
+.capacity-unknown { color: var(--dim); }
+.capacity-owed { width: 100%; border-collapse: collapse; font-size: .8rem; margin: .3rem 0 .6rem; }
+.capacity-owed td, .capacity-owed th { padding: .15rem .4rem; border-top: 1px solid var(--line); text-align: left; }
+.capacity-warning { color: var(--err, #c62828); font-style: normal; font-weight: 600; opacity: 1; }
