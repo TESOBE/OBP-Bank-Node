@@ -276,6 +276,8 @@ pub struct StatusBody {
     pub finality_depth: u32,
     /// The OBP hosts this node is on, with this bank's identity on each. A hub node lists several.
     pub hosts: Vec<HostView>,
+    /// The wallet this node signs and settles with, public on the chain anyway; null on a chain without one.
+    pub wallet: Option<String>,
     pub timestamp: DateTime<Utc>,
 }
 

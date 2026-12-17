@@ -28,6 +28,8 @@ const INDEX_HTML: &str = include_str!("static/index.html");
 const PROMISES_HTML: &str = include_str!("static/promises.html");
 const CREDITS_HTML: &str = include_str!("static/credits.html");
 const SETTLEMENTS_HTML: &str = include_str!("static/settlements.html");
+// Each node's wallet, and where its ADA went.
+const WALLET_HTML: &str = include_str!("static/wallet.html");
 const NETWORK_HTML: &str = include_str!("static/network.html");
 const RATIONALE_HTML: &str = include_str!("static/rationale.html");
 const HELP_HTML: &str = include_str!("static/help.html");
@@ -85,6 +87,8 @@ pub fn build_router(state: AppState, setup: Option<crate::setup::SetupState>) ->
         .route("/promises", get(|| async { Html(PROMISES_HTML) }))
         .route("/credits", get(|| async { Html(CREDITS_HTML) }))
         .route("/settlements", get(|| async { Html(SETTLEMENTS_HTML) }))
+        // Each node's wallet, what it holds, and every settlement paid from it or into it.
+        .route("/wallet", get(|| async { Html(WALLET_HTML) }))
         // The banks the nodes can see, per OBP host, and the payments between them.
         .route("/network", get(|| async { Html(NETWORK_HTML) }))
         // What Open Corridor changes, and why it is worth guarding.

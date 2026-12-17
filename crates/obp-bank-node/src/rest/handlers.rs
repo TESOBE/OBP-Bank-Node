@@ -1028,6 +1028,8 @@ pub async fn root_status(State(state): State<BankNodeState>) -> Response {
         finality_depth: state.finality_depth,
         // Each OBP host the node is on, with its bank there.
         hosts: host_views(&state),
+        // The wallet the node signs and settles with.
+        wallet: state.chain.wallet_address(),
         timestamp: Utc::now(),
     })
     .into_response()

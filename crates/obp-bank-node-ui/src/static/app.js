@@ -7,6 +7,8 @@
 
 const POLL_MS = 3000;
 const CARDANOSCAN = "https://preprod.cardanoscan.io/transaction/";
+// Where Cardanoscan shows a wallet: its balance and every transaction in or out.
+const CARDANOSCAN_ADDRESS = "https://preprod.cardanoscan.io/address/";
 
 let NODES = []; // [{name}] from /api/nodes, config order
 
@@ -1445,9 +1447,14 @@ async function refresh() {
     await fetchSettlements();
     renderLatestSettlement();
   }
-  if ($("#capacity-view") || $("#settle-capacity-note")) {
+  if ($("#capacity-view") || $("#settle-capacity-note") || $("#wallets-view") || $("#wallet-page")) {
     await fetchCapacity();
     renderCapacity();
+    renderWallets();
+  }
+  if ($("#wallet-page")) {
+    await fetchWalletHistory(NODES.map((n) => n.name));
+    renderWalletPage();
   }
   if ($("#network-view")) {
     await fetchNetwork();
@@ -1465,6 +1472,143 @@ function initSectionFolds() {
     if (saved !== null) d.open = saved === "open";
     d.addEventListener("toggle", () => localStorage.setItem(key, d.open ? "open" : "closed"));
   }
+}
+
+// ---- settlement wallets: each node's wallet, and where its ADA went ----------
+
+// A wallet address as a Cardanoscan link, shortened unless `full`.
+function walletLink(address, full = false) {
+  if (!address) return "";
+  const text = full ? address : `${address.slice(0, 16)}…${address.slice(-6)}`;
+  return `<a class="wallet-address" href="${CARDANOSCAN_ADDRESS}${esc(address)}" target="_blank" rel="noopener" title="${esc(address)}: open on Cardanoscan">${esc(text)}</a>`;
+}
+
+// A node's bank name, from the node's own bank list on its first OBP host, or the node's name when that is not known yet.
+function nodeBankName(name) {
+  const entry = nodeHosts(name)[0];
+  const bank = entry ? (BANKS[banksKey(name, entry.host)] || []).find((b) => b.bank_id === entry.bank_id) : null;
+  return bank?.full_name || nodeName(name);
+}
+
+// Who a wallet belongs to, as far as this app knows: one of its nodes' banks, or the wallet itself.
+function walletOwner(address) {
+  const node = nodeByWallet(address);
+  return node ? `${nodeBankName(node.name)} (${nodeName(node.name)})` : "";
+}
+
+// A node's settlement balance as text, from its capacity report.
+function walletBalance(name) {
+  const rail = CAPACITY[name]?.rails?.[0];
+  if (!rail) return "";
+  return rail.available != null
+    ? `${capAmount(rail.available)} ${rail.asset || ""} at ${capTime(rail.available_as_of)}`
+    : "balance not read yet";
+}
+
+// The wallet line at the top of the overview: one per node on the selected OBP host.
+function renderWallets() {
+  const el = $("#wallets-view");
+  if (!el) return;
+  el.innerHTML = visibleNodes().map((n) => {
+    const address = nodeWallet(n.name);
+    if (!address) return `<p class="wallet-line"><strong>${nodeTitle(n.name)}</strong>: <span class="dim">no wallet reported</span></p>`;
+    const balance = walletBalance(n.name);
+    return `<p class="wallet-line"><strong>${esc(nodeBankName(n.name))}</strong> <span class="dim">(${esc(nodeName(n.name))})</span>: ` +
+      `${walletLink(address, true)} ${copyTextButton(address, "Copy the wallet address")}` +
+      `${balance ? ` · ${esc(balance)}` : ""} · <a href="/wallet?node=${encodeURIComponent(n.name)}">where its ADA went →</a></p>`;
+  }).join("");
+}
+
+// Each node's settlements on every OBP host it is on, not only the selected one: name -> { out, in }.
+let WALLET_HISTORY = {};
+
+async function fetchWalletHistory(names) {
+  const list = (x) => (x.ok && Array.isArray(x.body) ? x.body : []);
+  const entries = await Promise.all(names.map(async (name) => {
+    const perHost = await Promise.all(nodeHosts(name).map(async (entry) => {
+      const base = `hosts/${encodeURIComponent(entry.host)}/banks/${encodeURIComponent(entry.bank_id)}/`;
+      // The node's banks there too, so recipients and payers can be named.
+      await fetchBanksOn(name, entry.host);
+      const [out, inc] = await Promise.all([getJson(nodeUrl(name, base + "settlements")), getJson(nodeUrl(name, base + "incoming-settlements"))]);
+      return { out: list(out), in: list(inc) };
+    }));
+    return [name, { out: perHost.flatMap((h) => h.out), in: perHost.flatMap((h) => h.in) }];
+  }));
+  WALLET_HISTORY = Object.fromEntries(entries);
+}
+
+// Lovelace (as a string or number) to ADA, as a number.
+const toAda = (lovelace) => Number(lovelace || 0) / 1_000_000;
+
+// ADA for reading: thousands separators and up to six decimal places.
+const fmtAda = (ada) => `${ada.toLocaleString("en-GB", { maximumFractionDigits: 6 })} ADA`;
+
+// A time for a table: date, hours and minutes, local.
+function walletTime(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+// What the wallet page was last drawn from, so a refresh only redraws when something changed.
+let WALLET_SIGNATURE = "";
+
+// The wallet page: for each node (or the one named by ?node=), its wallet, its balance, and every settlement it paid or received, grouped by who received the ADA.
+function renderWalletPage() {
+  const el = $("#wallet-page");
+  if (!el) return;
+  const only = new URLSearchParams(location.search).get("node");
+  const names = NODES.map((n) => n.name).filter((name) => !only || name === only);
+  const signature = JSON.stringify([names.map(nodeWallet), WALLET_HISTORY, names.map((name) => CAPACITY[name]?.rails?.[0]?.available)]);
+  if (signature === WALLET_SIGNATURE) return;
+  WALLET_SIGNATURE = signature;
+  el.innerHTML = names.map((name) => {
+    const address = nodeWallet(name);
+    const history = WALLET_HISTORY[name] || { out: [], in: [] };
+    // Settlements that reached the chain: they have a transaction.
+    const paid = history.out.filter((s) => s.tx_id && s.asset === "ADA").sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    const received = history.in.filter((s) => s.tx_id).sort((a, b) => (b.received_at || "").localeCompare(a.received_at || ""));
+    const paidAda = paid.reduce((sum, s) => sum + toAda(s.asset_amount), 0);
+    const receivedAda = received.reduce((sum, s) => sum + toAda(s.received_amount || s.asset_amount), 0);
+    const notFinal = paid.filter((s) => s.status !== "FINAL").length;
+    // Paid ADA grouped by the wallet that received it.
+    const byRecipient = {};
+    for (const s of paid) {
+      const group = byRecipient[s.creditor_address] || (byRecipient[s.creditor_address] = { count: 0, ada: 0 });
+      group.count += 1;
+      group.ada += toAda(s.asset_amount);
+    }
+    const recipientRows = Object.entries(byRecipient).sort((a, b) => b[1].ada - a[1].ada).map(([to, g]) =>
+      `<tr><td>${esc(walletOwner(to) || "a wallet outside this app")}</td><td>${walletLink(to)}</td>` +
+      `<td class="num">${g.count}</td><td class="num">${esc(fmtAda(g.ada))}</td></tr>`).join("");
+    const paidRows = paid.map((s) =>
+      `<tr><td>${esc(walletTime(s.created_at))}</td><td class="id-full">${esc(short(s.settlement_id || s.idempotency_key, 13))}</td>` +
+      `<td>${esc(walletOwner(s.creditor_address) || "")} ${walletLink(s.creditor_address)}</td>` +
+      `<td class="num">${esc(fmtMinor(s.net_amount_minor))} ${esc(s.currency)}</td><td class="num">${esc(fmtAda(toAda(s.asset_amount)))}</td>` +
+      `<td>${chip(settlementStatus(s))}</td><td>${txLink(s.tx_id)}</td></tr>`).join("");
+    const receivedRows = received.map((s) =>
+      `<tr><td>${esc(walletTime(s.received_at))}</td><td class="id-full">${esc(short(s.settlement_id, 13))}</td>` +
+      `<td>${esc(bankLabel(s.debtor_bank_id, name))}</td>` +
+      `<td class="num">${esc(s.net_amount || "")} ${esc(s.currency || "")}</td><td class="num">${esc(fmtAda(toAda(s.received_amount || s.asset_amount)))}</td>` +
+      `<td>${chip(s.status)}</td><td>${txLink(s.tx_id)}</td></tr>`).join("");
+    const balance = walletBalance(name);
+    return `<section class="wallet-node">
+      <h2>${esc(nodeBankName(name))} <span class="dim">(${esc(nodeName(name))})</span></h2>
+      ${address
+        ? `<p class="wallet-line">Wallet: ${walletLink(address, true)} ${copyTextButton(address, "Copy the wallet address")}${balance ? ` · holds ${esc(balance)}` : ""}</p>`
+        : `<p class="empty">This node reports no wallet.</p>`}
+      <p class="wallet-summary">Paid out in settlements: <strong>${esc(fmtAda(paidAda))}</strong> in ${paid.length} payment${paid.length === 1 ? "" : "s"}${notFinal ? ` (${notFinal} not final yet)` : ""} ·
+        received in settlements: <strong>${esc(fmtAda(receivedAda))}</strong> in ${received.length}.</p>
+      ${recipientRows
+        ? `<h3>Where it went</h3><table><thead><tr><th>to</th><th>wallet</th><th>payments</th><th>ADA</th></tr></thead><tbody>${recipientRows}</tbody></table>`
+        : ""}
+      ${paidRows
+        ? `<details><summary>each settlement it paid (${paid.length})</summary><table><thead><tr><th>when</th><th>settlement</th><th>to</th><th>net</th><th>ADA</th><th>status</th><th>tx</th></tr></thead><tbody>${paidRows}</tbody></table></details>`
+        : `<p class="empty">No settlements paid from this wallet.</p>`}
+      ${receivedRows
+        ? `<details><summary>each settlement it received (${received.length})</summary><table><thead><tr><th>when</th><th>settlement</th><th>from bank</th><th>net</th><th>ADA</th><th>status</th><th>tx</th></tr></thead><tbody>${receivedRows}</tbody></table></details>`
+        : ""}
+    </section>`;
+  }).join("") || `<p class="empty">No node called ${esc(only || "")} in this app.</p>`;
 }
 
 // ---- demo examples: realistic made-up payments for the Send form -------------

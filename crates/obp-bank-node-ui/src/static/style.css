@@ -308,3 +308,9 @@ button.copy:hover { color: inherit; }
 .capacity-owed { width: 100%; border-collapse: collapse; font-size: .8rem; margin: .3rem 0 .6rem; }
 .capacity-owed td, .capacity-owed th { padding: .15rem .4rem; border-top: 1px solid var(--line); text-align: left; }
 .capacity-warning { color: var(--err, #c62828); font-style: normal; font-weight: 600; opacity: 1; }
+
+/* Settlement wallets: the overview's wallet lines and the wallet page. */
+.wallet-line { margin: .2rem 0; overflow-wrap: anywhere; }
+.wallet-address { font-family: ui-monospace, monospace; font-size: .85em; }
+.wallet-summary { margin: .3rem 0 .6rem; }
+.wallet-node { margin-bottom: 1.5rem; }
