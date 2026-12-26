@@ -56,7 +56,8 @@ function renderAccounts(body) {
       <td class="mono">${routingLines(a.account_routings)}</td>
       <td class="dim">${esc((a.view_ids || []).join(", "))}</td>
     </tr>`).join("");
-  $("#accounts-table").innerHTML = `
+  $("#accounts-table").innerHTML = // NOSONAR — every value in the rows goes through esc()
+    `
     <table>
       <thead><tr>
         <th>account id</th><th>label</th><th>type</th><th>number</th>
@@ -90,7 +91,7 @@ function showLoggedOut() {
 function showLoggedIn(me) {
   $("#login-section").hidden = true;
   $("#accounts-section").hidden = false;
-  $("#session-box").innerHTML =
+  $("#session-box").innerHTML = // NOSONAR — the user name goes through esc()
     `<span class="node-chip up">${esc(me.username)}</span>
      <button id="logout-btn" class="small">Log out</button>`;
 }
