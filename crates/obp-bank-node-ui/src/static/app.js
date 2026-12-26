@@ -105,7 +105,7 @@ const NODE_STATUS = {};
 async function fetchStatus(name) {
   if (!NODE_STATUS[name]) {
     const r = await getJson(nodeUrl(name, "status"));
-    if (r.ok && r.body) NODE_STATUS[name] = r.body;
+    if (r.ok && r.body) NODE_STATUS[name] = r.body; // NOSONAR — the name is a node from this UI's own configuration
   }
   return NODE_STATUS[name];
 }
@@ -280,7 +280,7 @@ async function fetchBanksOn(node, host) {
     const r = await getJson(nodeUrl(node, `hosts/${encodeURIComponent(entry.host)}/banks`));
     const banks = r.ok && Array.isArray(r.body?.banks) ? r.body.banks : null;
     // Keep the last good list when a later fetch fails.
-    if (banks || !BANKS[key]) BANKS[key] = banks;
+    if (banks || !BANKS[key]) BANKS[key] = banks; // NOSONAR — the key always holds a "|", so it is never a built-in name
     BANKS_FETCHED_AT[key] = Date.now();
   }
   return BANKS[banksKey(node, host)];
