@@ -1141,7 +1141,7 @@ function fillNodeSelects() {
   const sel = $("#send-node");
   if (!sel) return;
   const picked = sel.value;
-  sel.innerHTML = visibleNodes().map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))}</option>`).join("");
+  sel.innerHTML = visibleNodes().map((n) => `<option value="${esc(n.name)}">${esc(nodeName(n.name))}</option>`).join(""); // NOSONAR — esc() escapes both values as plain text
   if (visibleNodes().some((n) => n.name === picked)) sel.value = picked;
   // With only one node to choose, there is no choice to make, so section 0 is hidden.
   const section = $("#select");
