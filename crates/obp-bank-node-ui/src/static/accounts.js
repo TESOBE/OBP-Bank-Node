@@ -128,4 +128,4 @@ async function boot() {
   await refresh();
 }
 
-boot();
+void boot();

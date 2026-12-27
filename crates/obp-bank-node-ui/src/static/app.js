@@ -95,7 +95,7 @@ async function renderHealth() {
   $("#node-health").innerHTML = [...groups].map(([name, chips]) =>
     `<span class="host-group"><span class="host-name" title="OBP host">${esc(name)}</span>${chips.join("")}</span>`,
   ).join("");
-  renderSendNodeAccount();
+  void renderSendNodeAccount();
 }
 
 // Per-node /status (configuration detail: corridor_accounts map etc.).
@@ -1043,7 +1043,7 @@ async function onSend(e) {
   if (!url) return showResult($("#send-result"), { ok: false, status: 0, body: { message: `${node} is not on OBP host ${CURRENT_HOST}` } });
   const r = await postJson(url, sendPayload(form));
   showResult($("#send-result"), r);
-  refresh();
+  void refresh();
 }
 
 async function onSettle(e) {
@@ -1063,7 +1063,7 @@ async function onSettle(e) {
     currency: form.elements.currency.value,
   });
   showResult($("#settle-result"), r);
-  refresh();
+  void refresh();
 }
 
 // ---- field history (demo convenience) ------------------------------------
@@ -1738,7 +1738,7 @@ async function demoUse(field) {
     return;
   }
   [].concat(field.name).forEach((name, i) => { send.namedItem(name).value = [].concat(field.value)[i]; });
-  if ([].concat(field.name).includes("currency")) renderSendNodeAccount();
+  if ([].concat(field.name).includes("currency")) void renderSendNodeAccount();
 }
 
 // Put the whole example into the Send form.
@@ -1815,14 +1815,14 @@ async function initDemo() {
     select.value = saved && DEMO_COUNTRIES[saved] ? saved : fallback;
     select.addEventListener("change", () => {
       demoRemember(id, select.value);
-      demoNew();
+      void demoNew();
     });
   }
   $("#demo-new").addEventListener("click", demoNew);
   $("#demo-all").addEventListener("click", demoUseAll);
   $("#demo-rows").addEventListener("click", (e) => {
     const button = e.target.closest(".demo-use");
-    if (button && DEMO_EXAMPLE) demoUse(DEMO_EXAMPLE.fields[Number(button.dataset.index)]);
+    if (button && DEMO_EXAMPLE) void demoUse(DEMO_EXAMPLE.fields[Number(button.dataset.index)]);
   });
   await demoNew();
 }
@@ -1847,14 +1847,14 @@ async function boot() {
     const form = e.target.closest(".accept-form");
     if (!form) return;
     e.preventDefault();
-    onAccept(form);
+    void onAccept(form);
   });
   $("#settle-form")?.addEventListener("submit", onSettle);
   $("#send-node")?.addEventListener("change", () => {
     // A new example once the bank list is redrawn, so it picks from this node's banks and corridor currencies.
-    fillSendBanks().then(() => { if ($("#demo")) demoNew(); });
-    fillSettleBanks();
-    renderSendNodeAccount();
+    void fillSendBanks().then(() => { if ($("#demo")) void demoNew(); });
+    void fillSettleBanks();
+    void renderSendNodeAccount();
   });
   $("#send-other-bank")?.addEventListener("change", (e) => applySendChoice(SEND_BANK_CHOICES[Number(e.target.value)]));
   // OBP-API names the Counterparty it makes for a beneficiary after the beneficiary name, and a name
@@ -1870,14 +1870,14 @@ async function boot() {
   await initDemo();
   document.addEventListener("click", (e) => {
     const copy = e.target.closest(".copy");
-    if (copy) copyFrom(copy);
+    if (copy) void copyFrom(copy);
     const btn = e.target.closest(".corridor-btn");
-    if (btn) showCorridor(btn.dataset.node, btn.dataset.key);
+    if (btn) void showCorridor(btn.dataset.node, btn.dataset.key);
     const tab = e.target.closest(".host-tab");
-    if (tab && tab.dataset.host !== CURRENT_HOST) selectHost(tab.dataset.host);
+    if (tab && tab.dataset.host !== CURRENT_HOST) void selectHost(tab.dataset.host);
   });
   await refresh();
-  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  setInterval(() => { if (!document.hidden) void refresh(); }, POLL_MS);
 }
 
-boot();
+void boot();

@@ -266,7 +266,7 @@ async function boot() {
       return;
     }
     const applyBtn = e.target.closest(".apply-btn");
-    if (applyBtn) { applyOne(applyBtn.dataset.id); return; }
+    if (applyBtn) { void applyOne(applyBtn.dataset.id); return; }
     const requestBtn = e.target.closest(".request-btn");
     if (requestBtn) {
       const r = await postJson("/api/setup/request-entitlement", {
@@ -297,4 +297,4 @@ async function boot() {
   await refresh();
 }
 
-boot();
+void boot();
