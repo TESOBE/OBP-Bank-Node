@@ -215,7 +215,8 @@ impl OutboxStore {
     pub async fn connect(path: &Path) -> Result<Self, OutboxError> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|source| OutboxError::Dir {
+                // Make the folder without blocking the async runtime
+                tokio::fs::create_dir_all(parent).await.map_err(|source| OutboxError::Dir {
                     path: parent.display().to_string(),
                     source,
                 })?;
