@@ -23,16 +23,13 @@ ui_defaults:
 # provider comes from OBP-API's /obp/v5.1.0/well-known, the admin logs in
 # interactively, this app exchanges the code server-side). The consumer must
 # be registered in OBP with redirect URL http://localhost:8092/setup/callback;
-# put its key/secret here or via env:
-#   OBP_BN_APP_OBP_API__OAUTH_CLIENT_ID=... OBP_BN_APP_OBP_API__OAUTH_CLIENT_SECRET=...
-# Consumer 'obp-bank-node-app-8092-setup' (registered 2026-08-08 via
-# POST /obp/v5.1.0/management/consumers; localhost-dev credentials, same
-# class as the broker passwords below).
+# start_ui_b.sh passes this machine's key and secret from dev/local.env
+# (UI_B_OAUTH_CLIENT_ID and UI_B_OAUTH_CLIENT_SECRET), so they are not stored here.
 obp_api:
   base_url: "http://localhost:8080"
   oauth_provider: "obp-oidc"
-  oauth_client_id: "hfs3f3sis0qmunhdvns2pkxqfydvs2n3u2j3diee"
-  oauth_client_secret: "zfgx4ucj0e4u2wtrfm2yxw1vppmffnz03uztb5ur"
+  oauth_client_id: ""
+  oauth_client_secret: ""
   callback_url: "http://localhost:8092/setup/callback"
 
 # Desired Open Corridor state the setup page reconciles OBP-API against.
