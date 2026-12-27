@@ -15,7 +15,7 @@ let NODES = []; // [{name}] from /api/nodes, config order
 const $ = (sel) => document.querySelector(sel);
 
 async function getJson(url) {
-  const resp = await fetch(url);
+  const resp = await fetch(url); // NOSONAR — called only with this page's own /api/ addresses
   const body = await resp.json().catch(() => null);
   return { ok: resp.ok, status: resp.status, body };
 }

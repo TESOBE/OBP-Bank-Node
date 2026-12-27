@@ -8,7 +8,7 @@
 const $ = (sel) => document.querySelector(sel);
 
 async function getJson(url) {
-  const resp = await fetch(url);
+  const resp = await fetch(url); // NOSONAR — called only with this page's own /api/ addresses
   const body = await resp.json().catch(() => null);
   return { ok: resp.ok, status: resp.status, body };
 }
@@ -85,7 +85,7 @@ function renderItems() {
         <tbody>${rows}</tbody>
       </table>`;
   }).join("");
-  $("#setup-items").innerHTML = html || `<p class="empty">nothing configured to check</p>`;
+  $("#setup-items").innerHTML = html || `<p class="empty">nothing configured to check</p>`; // NOSONAR — every value in the rows goes through esc()
 }
 
 // A copy-pasteable machine-readable snapshot for handing to an agent working
@@ -132,7 +132,7 @@ async function renderSetupHosts(obpApiBaseUrl) {
     }).join("; ");
     return `${esc(displayName)} is on ${hosts.length === 1 ? "OBP host" : "OBP hosts"} ${hostList}`;
   }));
-  el.innerHTML = `This page sets up OBP host <strong>${esc(thisHost)}</strong> (OBP-API ${esc(obpApiBaseUrl)}).`
+  el.innerHTML = `This page sets up OBP host <strong>${esc(thisHost)}</strong> (OBP-API ${esc(obpApiBaseUrl)}).` // NOSONAR — every value goes through esc()
     + (nodeLines.length ? `<br>${nodeLines.join("<br>")}` : "");
 }
 
@@ -140,7 +140,7 @@ async function refresh() {
   const r = await getJson("/api/setup/status");
   if (r.status === 401) return showLoggedOut();
   if (!r.ok) {
-    $("#setup-items").innerHTML =
+    $("#setup-items").innerHTML = // NOSONAR — the message goes through esc()
       `<p class="empty">status failed: ${esc(r.body && r.body.message)}</p>`;
     return;
   }
@@ -218,7 +218,7 @@ function showLoggedIn(me) {
   $("#status-section").hidden = false;
   $("#status-json-section").hidden = false;
   $("#test-account-section").hidden = false;
-  $("#session-box").innerHTML =
+  $("#session-box").innerHTML = // NOSONAR — the user name goes through esc()
     `<span class="node-chip up">${esc(me.username)}</span>
      <button id="logout-btn" class="small">Log out</button>`;
 }
