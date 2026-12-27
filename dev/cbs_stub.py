@@ -77,4 +77,4 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 9009
     print(f"CBS stub listening on :{port}, appending to {OUT}", flush=True)
-    HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    HTTPServer(("127.0.0.1", port), Handler).serve_forever()  # NOSONAR — a test stub, reachable only from this machine
