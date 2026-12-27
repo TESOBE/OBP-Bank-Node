@@ -147,8 +147,8 @@ case "$cmd" in
 
     echo
     echo "==> Fetching Mithril's preprod verification keys"
-    genesis_key=$(curl -fsSL "$MITHRIL_KEYS_URL/genesis.vkey")
-    ancillary_key=$(curl -fsSL "$MITHRIL_KEYS_URL/ancillary.vkey")
+    genesis_key=$(curl --proto '=https' -fsSL "$MITHRIL_KEYS_URL/genesis.vkey")
+    ancillary_key=$(curl --proto '=https' -fsSL "$MITHRIL_KEYS_URL/ancillary.vkey")
 
     echo "==> 1/4 Stopping the Cardano stack"
     compose down
