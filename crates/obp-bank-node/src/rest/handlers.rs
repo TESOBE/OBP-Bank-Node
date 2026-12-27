@@ -225,7 +225,8 @@ pub async fn initiate_payment(
     };
 
     if let Err((status, code, message)) = validate(&req) {
-        warn!(%code, %message, "initiate_payment rejected invalid request");
+        // "message" is tracing's own field, so the text goes in "reason"
+        warn!(%code, reason = %message, "initiate_payment rejected invalid request");
         return error(status, code, message);
     }
 
@@ -247,7 +248,8 @@ pub async fn initiate_payment(
         // The routing schemes registered on this OBP host.
         if let Err(v) = host_state.routing.check(field, scheme, address) {
             let (code, message) = routing_violation_message(v);
-            warn!(%code, %message, "initiate_payment rejected beneficiary routing");
+            // "message" is tracing's own field, so the text goes in "reason"
+            warn!(%code, reason = %message, "initiate_payment rejected beneficiary routing");
             return error(StatusCode::BAD_REQUEST, code, message);
         }
     }
@@ -261,7 +263,8 @@ pub async fn initiate_payment(
             "no corridor account is configured for currency {}",
             req.value.currency.trim().to_uppercase()
         );
-        warn!(%message, "initiate_payment rejected unresolvable currency");
+        // "message" is tracing's own field, so the text goes in "reason"
+        warn!(reason = %message, "initiate_payment rejected unresolvable currency");
         return error(
             StatusCode::UNPROCESSABLE_ENTITY,
             "OBP-BANK-NODE-ROUTING-001",
