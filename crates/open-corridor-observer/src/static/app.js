@@ -59,7 +59,7 @@ function explorerTx(txId) { return STATUS ? `${STATUS.explorer_url}/transaction/
 document.addEventListener('click', event => {
   const button = event.target.closest('button.copy');
   if (!button) return;
-  navigator.clipboard?.writeText(button.dataset.copy).then(() => { button.textContent = 'copied'; setTimeout(() => { button.textContent = 'copy'; }, 1200); });
+  void navigator.clipboard?.writeText(button.dataset.copy).then(() => { button.textContent = 'copied'; setTimeout(() => { button.textContent = 'copy'; }, 1200); });
 });
 
 // The header on every page, with how far the reader has got.
@@ -86,7 +86,7 @@ async function refreshStatus() {
 function startPage(title, render, everyMs = 15000) {
   header(title);
   const run = async () => { await refreshStatus(); try { await render(); } catch (error) { showError(error); } };
-  run();
+  void run();
   if (everyMs) setInterval(run, everyMs);
 }
 
@@ -227,7 +227,7 @@ function took(seconds) {
 function pairIntroductions(introductions) {
   const pairs = new Map();
   for (const intro of introductions) {
-    const key = [intro.from, intro.to].sort().join('|');
+    const key = [intro.from, intro.to].sort((a, b) => a.localeCompare(b)).join('|');
     const pair = pairs.get(key);
     if (!pair) pairs.set(key, { first: intro, answer: null, more: 0 });
     else if (!pair.answer && intro.from === pair.first.to) pair.answer = intro;
